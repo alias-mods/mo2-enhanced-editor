@@ -1,4 +1,5 @@
-"""Find highlights and go to line for any QPlainTextEdit: our preview view and MO2's own editor alike.
+"""Find highlights and go to line for any QPlainTextEdit or QTextEdit: our preview view, MO2's own editor and
+the INI Editor's QTextEdit alike.
 
 Find matches are extra selections tagged with a private format property. MO2's editor sets its own extra
 selections (the current line), so we never replace those: we keep whatever is not ours and add ours after it.
@@ -11,6 +12,14 @@ from PyQt6.QtWidgets import QInputDialog, QPlainTextEdit, QTextEdit, QWidget
 
 MAX_FIND_HIGHLIGHTS = 5000
 FIND_MARK = QTextFormat.Property.UserProperty.value + 0x4545  # "EE"
+
+
+def center_cursor(editor: QPlainTextEdit | QTextEdit) -> None:
+    """Scrolls the cursor to the middle where the widget can (QPlainTextEdit), else just into view."""
+    if isinstance(editor, QPlainTextEdit):
+        editor.centerCursor()
+    else:
+        editor.ensureCursorVisible()
 
 
 def _flags(case_sensitive: bool, backward: bool = False) -> QTextDocument.FindFlag:
@@ -26,7 +35,7 @@ class Finder(QObject):
     """`track_cursor`: recolour the current match when the cursor moves. Off for a view that calls `apply()`
     itself whenever it refreshes its own selections."""
 
-    def __init__(self, editor: QPlainTextEdit, track_cursor: bool = True):
+    def __init__(self, editor: QPlainTextEdit | QTextEdit, track_cursor: bool = True):
         super().__init__(editor)
         self.editor = editor
         self._matches: list[QTextEdit.ExtraSelection] = []
@@ -82,7 +91,7 @@ class Finder(QObject):
         if found.isNull():
             return False
         self.editor.setTextCursor(found)
-        self.editor.centerCursor()
+        center_cursor(self.editor)
         return True
 
     def match_index(self) -> int:
@@ -98,14 +107,15 @@ class Finder(QObject):
         self.apply()
 
 
-def go_to_line(editor: QPlainTextEdit, line: int) -> None:
-    block = editor.document().findBlockByNumber(max(0, min(line - 1, editor.blockCount() - 1)))
+def go_to_line(editor: QPlainTextEdit | QTextEdit, line: int) -> None:
+    doc = editor.document()
+    block = doc.findBlockByNumber(max(0, min(line - 1, doc.blockCount() - 1)))
     editor.setTextCursor(QTextCursor(block))
-    editor.centerCursor()
+    center_cursor(editor)
 
 
-def ask_go_to_line(editor: QPlainTextEdit, parent: QWidget | None = None) -> None:
-    count = editor.blockCount()
+def ask_go_to_line(editor: QPlainTextEdit | QTextEdit, parent: QWidget | None = None) -> None:
+    count = editor.document().blockCount()
     current = editor.textCursor().blockNumber() + 1
     line, ok = QInputDialog.getInt(parent or editor, editor.tr("Go to line"),
                                    editor.tr("Line (1 - {0}):").format(count), current, 1, count)

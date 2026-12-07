@@ -3,7 +3,7 @@
 Syntax highlighting and light IDE comforts for the text views inside Mod Organizer 2: the Mod Info dialog's
 text and INI tabs, the file preview window, and the INI Editor plugin's dialog.
 
-Status: milestones 1 to 5.7 done, in development. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
+Status: 1.0.0, milestones 1 to 6 done. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
 
 ## Constraints
 
@@ -23,7 +23,7 @@ Status: milestones 1 to 5.7 done, in development. Target: MO2 2.5.x (Qt 6 / PyQt
 |---|---|---|
 | File preview (double-click in the Data tab, Conflicts tab, file tree) | Preview plugins (`IPluginPreview`) | **Official API.** We register a preview plugin for our extensions. Preview Base must not claim them (its `blacklisted_extensions` setting); the plugin offers to set that on first start. |
 | Mod Info → Textfiles / INI-Files tabs | MO2's `TextEditor` (a `QPlainTextEdit` subclass) | **Widget watcher.** No application-wide event filter (every MO2 event would pass through Python): on `focusWindowChanged` the hook scans visible windows for `TextEditor` instances, and `focusChanged` catches one that gets focus. |
-| Tools → INI Editor | `inieditor.dll`, its own dialog | Same watcher, if it uses a standard `QPlainTextEdit`/`QTextEdit`. **To verify.** |
+| Tools → INI Editor | `inieditor.dll` opens uibase's `MOBase::TextViewer` | **Same watcher.** One plain `QTextEdit` per file in a `QTabWidget` named `editorTabs` (see below). Only when the INI Editor's `external` setting is off; with it on, files open in the system editor. |
 | Bottom log pane | MO2 | Out of scope: it is a list view and already colour-coded. |
 
 Found in MO2 2.5.2's `ModOrganizer.exe` (RTTI and meta-object strings):
@@ -47,6 +47,17 @@ Found in MO2 2.5.2's `ModOrganizer.exe` (RTTI and meta-object strings):
   Choices are shared with the preview window (same file key).
 - Widget tree seen in 2.5.2 (`textFileEditor`): `QWidget` > `TextEditorToolbar` (3 `QToolButton`, `QLineEdit`)
   + `TextEditor` (viewport, scroll bars, `TextEditorLineNumbers`). The Text Files and INI Files tabs each have one.
+- **INI Editor** (`MOBase::TextViewer`, uibase): a dialog with a description label, the `editorTabs` tab widget
+  (one `QTextEdit` per file, tab text = file name) and a Show Whitespace check box. It saves with its own Ctrl+S
+  through an event filter on each editor, which we leave alone (not one of our bindings). There is no toolbar
+  and no path field: the file name comes from the tab, the language buttons share one holder in the tab bar's
+  top-right corner (only the current tab's button shows), and each tab's find bar goes below the tabs (a tab
+  switch closes the other's). `centerCursor` and `blockCount` are `QPlainTextEdit`-only, so the finder uses the
+  document and `ensureCursorVisible` for a `QTextEdit`.
+  A `QTextEdit` emits `textChanged` when only formats change, and `TextViewer::modified` (connected to it) marks
+  the tab unsaved and asks on close. So the highlighter holds that editor's signals during whole-document
+  passes, and runs Qt's queued first pass itself (`settle()`: `sendPostedEvents(highlighter, MetaCall)`) so the
+  hold covers it. Typing still emits `textChanged` as usual.
 - **Lifetime:** the highlighter, overlay widgets and event filters are parented to the editor or its document,
   so Qt deletes them with it. Python keeps no strong references to MO2 widgets. A dangling reference is the
   classic way to crash MO2.
@@ -143,7 +154,7 @@ Navigation (all views, the preview included):
 
 | Key | Default | Meaning |
 |---|---|---|
-| `highlight_mo2_editors` | true | Attach to MO2's Mod Info editors (restart to apply) |
+| `highlight_mo2_editors` | true | Attach to MO2's Mod Info editors and the INI Editor (restart to apply) |
 | `theme` | auto | auto / light / dark |
 | `wrap_lines` | false | Default wrap state |
 | `max_highlight_kb` | 1024 | Above this, show plain text |
@@ -184,7 +195,7 @@ src/enhanced_editor/
     preview.py       what the preview window shows: viewer / compare switch, and the unsaved-changes guard
     safe.py          decorator that logs and swallows exceptions in slots (they would abort MO2)
   saver.py           saving for MO2: in place, or in a new mod (createMod, enable, place)
-  hook.py            finds MO2's TextEditor widgets and swaps their highlighter for ours
+  hook.py            finds MO2's TextEditor widgets and the INI Editor's tabs, and swaps their highlighter for ours
 ```
 
 ## Milestones
@@ -275,7 +286,14 @@ src/enhanced_editor/
    new copy in place. The test mod was removed afterwards and the mod list matched the snapshot. The check found
    focus staying on the Save button after the name dialog, so saving now gives the text the focus back.
    Compare showed the runner-up on the left and the winner on the right.
-6. INI Editor dialog support (if its widget allows it), polish, v1.0.0 on GitHub and Nexus.
+6. **INI Editor, polish, 1.0.0.** **Done.** `inieditor.dll` turned out to open uibase's `TextViewer` (strings in
+   `inieditor.dll` and `uibase.dll`: `TextViewer::addFile`, `saveFile(QTextEdit const*)`, `editorTabs`,
+   `showWhitespace`), so the hook attaches to it as described above. Tested against a stand-in with the same
+   layout (highlighting per tab, corner buttons, find bar, shortcuts, Ctrl+S still reaching the dialog, a
+   `QTextEdit` in any other window left alone). Not checked live: the INI Editor on this setup is set to open
+   files in an external editor. A light style was checked in offscreen renders (Fusion, white base): the auto
+   palette turns light in the preview, the compare view and the INI Editor; palette contrast is unit-tested.
+   Version 1.0.0, release zip built by `tools/build_release.py`.
 
 ## Release
 

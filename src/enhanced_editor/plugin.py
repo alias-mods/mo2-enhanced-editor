@@ -1,5 +1,5 @@
 """The MO2 plugin: a preview plugin (official IPluginPreview API) that shows text files highlighted, and the
-hook that highlights MO2's own text editors (Mod Info dialog). One plugin, so one place for every setting.
+hook that highlights MO2's own text editors (Mod Info dialog, INI Editor). One plugin, so one place for every setting.
 """
 from __future__ import annotations
 
@@ -55,7 +55,8 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
 
     def description(self) -> str:
         return ("Syntax highlighting for JSON, TOML, INI, SPID/KID/BOS and log files in MO2's preview window "
-                "and in the Mod Info dialog's text editors, with line numbers, find (Ctrl+F) and go to line (Ctrl+G).")
+                "and in MO2's own text editors (Mod Info dialog, INI Editor), with find (Ctrl+F), go to line (Ctrl+G) "
+                "and editing shortcuts.")
 
     def version(self) -> mobase.VersionInfo:
         return mobase.VersionInfo(*(int(p) for p in VERSION.split(".")[:3]))
@@ -70,7 +71,8 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
                                  "pattern=language separated by ; (languages: json, toml, ini, spid, log, plain).",
                                  DEFAULT_RULES_TEXT),
             mobase.PluginSetting("highlight_mo2_editors", "Also highlight MO2's own text editors (Mod Info "
-                                 "dialog: Text Files and INI Files tabs). Takes effect after a restart.", True),
+                                 "dialog: Text Files and INI Files tabs; Tools > INI Editor). Takes effect after a "
+                                 "restart.", True),
             mobase.PluginSetting("indent", "Indent with: auto (what the file already uses), tab, 2 or 4 (spaces).",
                                  "auto"),
             mobase.PluginSetting("auto_indent", "Enter keeps the current line's indentation.", True),

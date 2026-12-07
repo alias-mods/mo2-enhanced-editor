@@ -10,8 +10,12 @@ Syntax highlighting and small IDE comforts for the text views inside Mod Organiz
 [*][b]Line numbers[/b] and optional [b]line wrap[/b] (off by default)
 [*][b]Shortcuts[/b]: Tab / Shift+Tab indent, Ctrl+/ toggle comment, move / duplicate / delete lines, Ctrl+F find, Ctrl+G go to line (all rebindable)
 [*][b]Light and dark[/b] palettes, matched to your MO2 style
+[*][b]Compare[/b]: when several mods provide the same file (Data tab, double-click it), see the winning copy next to any other, side by side with aligned rows and the changed characters marked. Handy when an updated mod's settings file loses to an older copy.
+[*][b]Edit and save in the preview[/b]: Edit unlocks the text; Save writes it where it is (encoding and line endings kept), Save in new mod puts a copy in a new mod placed right above the current winner. The preview asks before closing with unsaved changes.
+[*][b]Merge wand[/b] (INI, TOML) in the compare view: take the updated file's layout and keep your values, with a report of what was kept, new or dropped. » / « copy single changes across.
+[*][b]MO2's own editors[/b] get the highlighting and shortcuts too: the Mod Info dialog's Text Files and INI Files tabs, and the built-in INI Editor
 [/list]
-It never changes a file on its own: highlighting is display-only, and MO2 still does the saving.
+It never changes a file on its own: highlighting is display-only, files are written only when you press Save, and MO2 still does the saving in its own editors.
 
 [size=4][b]Requirements[/b][/size]
 Mod Organizer 2 [b]2.5.x[/b]. No other dependencies.

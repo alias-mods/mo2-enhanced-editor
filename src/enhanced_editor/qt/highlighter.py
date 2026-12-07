@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 
+from PyQt6.QtCore import QCoreApplication, QEvent, QObject
 from PyQt6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat, QTextDocument, QTextFormat
 
 from ..core.lexers import LEXERS, lex_plain
@@ -36,10 +37,15 @@ class Highlighter(QSyntaxHighlighter):
     that line plain and is logged once.
 
     `set_base` gives every character a foreground/background first: used in MO2's own editor, whose stylesheet
-    colours reach the text only through the highlighter we replace."""
+    colours reach the text only through the highlighter we replace.
 
-    def __init__(self, document: QTextDocument, language: str, palette: Palette):
+    `quiet`: a widget whose signals are held back while the whole document is re-highlighted. A QTextEdit emits
+    textChanged when only formats change, and MO2's INI Editor counts that as an edit (tab marked unsaved, save
+    prompt on close). Typing still emits it as usual."""
+
+    def __init__(self, document: QTextDocument, language: str, palette: Palette, quiet: QObject | None = None):
         super().__init__(document)
+        self._quiet = quiet
         self._language = language
         self._lexer = LEXERS.get(language, lex_plain)
         self._palette = palette
@@ -50,6 +56,26 @@ class Highlighter(QSyntaxHighlighter):
     @property
     def language(self) -> str:
         return self._language
+
+    def rehighlight(self) -> None:
+        if self._quiet is None:
+            super().rehighlight()
+            return
+        held = self._quiet.blockSignals(True)
+        try:
+            super().rehighlight()
+        finally:
+            self._quiet.blockSignals(held)
+
+    def settle(self) -> None:
+        """Runs the first highlighting pass now (Qt queues it when a document is set), so `quiet` covers it."""
+        if self._quiet is None:
+            return
+        held = self._quiet.blockSignals(True)
+        try:
+            QCoreApplication.sendPostedEvents(self, QEvent.Type.MetaCall.value)
+        finally:
+            self._quiet.blockSignals(held)
 
     def set_language(self, language: str) -> None:
         if language != self._language:

@@ -1,4 +1,5 @@
-"""Keyboard shortcuts for a QPlainTextEdit, as an event filter on that one editor (never application-wide).
+"""Keyboard shortcuts for a QPlainTextEdit or QTextEdit, as an event filter on that one editor (never
+application-wide).
 
 Editing actions only run when the editor is editable; each is one undo step. Bindings come from the plugin
 settings, so layouts where Ctrl+/ is awkward (AZERTY, QWERTZ) can pick something else.
@@ -11,7 +12,7 @@ from typing import Callable
 
 from PyQt6.QtCore import QEvent, QKeyCombination, QObject, Qt
 from PyQt6.QtGui import QKeyEvent, QKeySequence, QTextBlock, QTextCursor
-from PyQt6.QtWidgets import QPlainTextEdit
+from PyQt6.QtWidgets import QPlainTextEdit, QTextEdit
 
 from ..core import editops
 
@@ -112,7 +113,7 @@ class KeyHandler(QObject):
     """`language()` gives the current language id (for the comment style); `navigate(name)` runs a navigation
     action (find bar, go to line), which the owner implements."""
 
-    def __init__(self, editor: QPlainTextEdit, config: KeyConfig, language: Callable[[], str],
+    def __init__(self, editor: QPlainTextEdit | QTextEdit, config: KeyConfig, language: Callable[[], str],
                  navigate: Callable[[str], None] | None = None):
         super().__init__(editor)
         self.editor, self.config, self.language, self.navigate = editor, config, language, navigate

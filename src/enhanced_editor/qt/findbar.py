@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QToolButton, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QTextEdit, QToolButton, QWidget
 
 from .finder import MAX_FIND_HIGHLIGHTS, Finder
 from .safe import safe
@@ -11,7 +11,7 @@ from .safe import safe
 class FindBar(QWidget):
     closed = pyqtSignal()
 
-    def __init__(self, view: QPlainTextEdit, finder: Finder, parent: QWidget | None = None):
+    def __init__(self, view: QPlainTextEdit | QTextEdit, finder: Finder, parent: QWidget | None = None):
         super().__init__(parent)
         self._view = view
         self._finder = finder

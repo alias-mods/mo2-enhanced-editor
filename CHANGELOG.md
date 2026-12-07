@@ -2,9 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-07
 
-- Project set up: design, release tooling.
+First release.
+
 - Core: language detection (JSON, TOML, INI, SPID/KID/BOS, log, plain), line lexers for each language, light
   and dark palettes checked for contrast.
 - Preview window: highlighted viewer for txt, ini, json, toml, log and cfg files (also inside BSAs), with line
@@ -15,6 +16,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   duplicates, Alt+Up / Alt+Down move lines, Ctrl+Shift+K deletes, Enter keeps the indentation, Home goes to
   the first non-blank character. Find bar (Ctrl+F, F3) and go to line (Ctrl+G) there too. Every binding can be
   changed or turned off in the plugin settings, the preview window's included.
+- INI Editor (Tools > Tool Plugins > INI Editor, built-in editor): each file's tab is highlighted, with the
+  language menu in the tab bar's corner, the find bar below the tabs and the same shortcuts. Its own Ctrl+S
+  and save prompt are untouched.
 - SPID / KID / BOS mode: understands each format's fields (KID item types, traits, filter operators,
   `NONE`), BOS `[Forms|filters]` sections and properties like `PosA(...)`, plugin names with spaces or
   brackets. Flags `~~` typos and lines the frameworks would skip.

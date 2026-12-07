@@ -4,9 +4,7 @@ Syntax highlighting and small IDE comforts for the text views inside
 [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer): the Mod Info dialog's text and INI tabs, the
 file preview window, and the INI Editor.
 
-> **Status: in development.** Nothing is released yet. See [docs/DESIGN.md](docs/DESIGN.md) for the plan.
-
-## Features (planned for 1.0)
+## Features
 
 - Highlighting for **JSON, TOML, INI and log files**, plus a mode for **SPID / KID / BOS** distribution INIs.
 - **Content detection:** `.txt`, `.log` and other files are recognised by what they contain, not only by
@@ -35,6 +33,9 @@ file preview window, and the INI Editor.
   you just updated that loses to an older copy. Aligned rows, changed characters marked, F7 / Shift+F7 to jump
   between changes, ignore whitespace, swap sides.
 - **Light and dark** palettes, matched to your MO2 style automatically.
+- **MO2's own editors** get the same highlighting, language menu, find bar and shortcuts: the Mod Info
+  dialog's Text Files and INI Files tabs, and the INI Editor (Tools → Tool Plugins → INI Editor, when its
+  "use an external editor" setting is off). MO2 still does the saving there.
 - **Edit and save** right in the preview window: **Edit** unlocks the text, with the same shortcuts, and the
   preview asks before closing if anything is unsaved.
   **Save** (Ctrl+S) writes it where it is, keeping its encoding and line endings. **Save in new mod…** puts a
