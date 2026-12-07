@@ -176,6 +176,16 @@ class PreviewPanelTests(unittest.TestCase):
         panel.viewer.save()
         self.assertEqual(self.saver.calls[-1], ("place", new_path, MINE.replace("\r\n", "\n") + "a=1b"))
 
+    def test_saving_from_a_button_gives_the_text_back_the_focus(self):
+        d, panel = self.window(writable=False)
+        d.activateWindow()
+        panel.viewer.edit_button.click()
+        self.type_at_end(panel, "a=1")
+        panel.viewer.save_new_button.setFocus()
+        panel.viewer.save_new_button.click()
+        self.assertEqual(self.saver.calls[-1][0], "new")
+        self.assertIs(d.focusWidget(), panel.viewer.view)   # typing goes on in the text, not into the button
+
     def test_compare_in_the_same_window_and_back(self):
         d, panel = self.window()
         panel.viewer.compare_button.click()

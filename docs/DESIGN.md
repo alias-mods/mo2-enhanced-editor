@@ -269,7 +269,12 @@ src/enhanced_editor/
    into 2 (the user's `iPlaybackMode` and `iScalingMode` kept, `bDrawSolidBackground` reported as left out),
    Ctrl+Z restored it. In the same preview window: Edit in place, Compare in place with the unsaved line carried
    over, Esc and MO2's Close button both asked; Cancel kept the window, Discard closed it with the file
-   untouched. Not yet checked live: Save and Save in new mod (createMod, enable, placement).
+   untouched. Saving checked live too: Save in new mod from the winner's preview created
+   "Enhanced Editor save test", enabled it and placed it directly above the old winner (priority 262 over 261,
+   same separator); the copy kept the BOM and CRLF, and the original was untouched. Save (Ctrl+S) then wrote the
+   new copy in place. The test mod was removed afterwards and the mod list matched the snapshot. The check found
+   focus staying on the Save button after the name dialog, so saving now gives the text the focus back.
+   Compare showed the runner-up on the left and the winner on the right.
 6. INI Editor dialog support (if its widget allows it), polish, v1.0.0 on GitHub and Nexus.
 
 ## Release

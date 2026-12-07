@@ -623,6 +623,7 @@ class DiffView(QWidget):
     @safe
     def save(self, pane: _Pane) -> bool:
         self.commit_typing()
+        pane.view.setFocus()   # back to the text once a button or a dialog had it
         c = self.current(pane)
         if self.saver is None or not self.is_dirty(c):
             return False
@@ -641,6 +642,7 @@ class DiffView(QWidget):
         lines = list(self.lines(c))
         fmt = self._source(c).fmt
         target = self.saver.save_in_new_mod(self._target(c), join_lines(lines, fmt), self)
+        pane.view.setFocus()
         if target is None:
             return False
         norm = os.path.normcase(os.path.normpath(target.path))

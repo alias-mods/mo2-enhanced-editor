@@ -213,15 +213,15 @@ class Viewer(QWidget):
 
     @safe
     def save(self) -> bool:
-        if self._on_save is None or not self._on_save(self.text()):
-            return False
-        return self._saved()
+        ok = self._on_save is not None and self._on_save(self.text())
+        self.view.setFocus()   # back to the text, not the button or a closed dialog
+        return self._saved() if ok else False
 
     @safe
     def save_new(self) -> bool:
-        if self._on_save_new is None or not self._on_save_new(self.text()):
-            return False
-        return self._saved()
+        ok = self._on_save_new is not None and self._on_save_new(self.text())
+        self.view.setFocus()
+        return self._saved() if ok else False
 
     @safe
     def save_shortcut(self) -> bool:
