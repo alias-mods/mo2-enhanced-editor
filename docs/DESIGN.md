@@ -222,8 +222,9 @@ src/enhanced_editor/
    1 error (a real `~~` typo) and 6 warnings (a description missing its `;`, BOS entries without a swap).
 5.5. **Compare contenders.** **Done.** When a previewed loose file is provided by more than one origin
    (`getFileOrigins`: mods, `overwrite`, the game's `data`), the preview gets a **Compare (N)** button. It opens
-   a two-pane window: the previewed file on the left, the winner (or the runner-up, when the previewed file is
-   the winner) on the right, each side picked from a list of every contender. Rows are aligned with
+   a two-pane view that reads like priority, left to right: the winner is always on the right, the previewed
+   file on the left (the runner-up when the previewed file is the winner), each side picked from a list of
+   every contender. Rows are aligned with
    `difflib` (`core/diff.py`), filler rows are hatched, changed lines get character marks, and the gutter shows
    each file's own line numbers. ↑/↓ (Shift+F7/F7) step through the changes, a toggle ignores whitespace, ⇄
    swaps the sides; scrolling and the cursor row are synced; the highlighter and language menu are the

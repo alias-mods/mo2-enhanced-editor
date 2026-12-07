@@ -173,11 +173,12 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         detection, auto = self._resolve(path, text)
         norm = os.path.normcase(os.path.normpath(path))
         shown = next((i for i, c in enumerate(contenders) if os.path.normcase(os.path.normpath(c.path)) == norm), 0)
-        # the file being previewed on the left; against the winner, or the runner-up when it is the winner
-        other = 0 if shown != 0 else 1
+        # priority reads left to right: the winner is always on the right, the file being previewed on the left
+        # (the runner-up when the previewed file is the winner)
+        left = shown if shown != 0 else 1
         return DiffView(relative, contenders, detection, auto, theme=self._theme(),
                         on_language=lambda language: self._remember(path, language),
-                        left=shown, right=other, saver=self._saver, keys=self._keys(), on_back=panel.show_view,
+                        left=left, right=0, saver=self._saver, keys=self._keys(), on_back=panel.show_view,
                         parent=panel)
 
     def _owner(self, path: str) -> str:

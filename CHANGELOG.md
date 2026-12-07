@@ -21,7 +21,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Compare: when several mods (or Overwrite, or the game folder) provide the same loose file, the preview
   window gets a Compare button. It opens the versions side by side with aligned rows, changed characters
   marked, F7 / Shift+F7 to step through the changes, an ignore-whitespace toggle and a swap button. Pick any
-  two contenders, e.g. the winner against a mod that was just updated.
+  two contenders, e.g. the winner against a mod that was just updated. The winner opens on the right.
 - Edit and save, all inside the preview window: Edit unlocks the text in place, Compare swaps in the two panes
   (Back returns, unsaved edits come along), and closing the preview asks first when anything is unsaved.
   Save keeps the file's encoding, BOM and line endings; Save in new mod creates a mod (or uses one you name),
