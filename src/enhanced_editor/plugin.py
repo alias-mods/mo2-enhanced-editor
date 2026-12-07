@@ -15,10 +15,9 @@ from .core.saving import FileTarget, is_inside, text_format
 from .core.store import ChoiceStore, data_relative, file_key
 from .core.textio import decode_bytes, read_text
 from .hook import EditorHook
-from .qt.diffview import Contender, DiffDialog
-from .qt.editor import EditorDialog
+from .qt.diffview import Contender, DiffView
+from .qt.preview import PreviewPanel
 from .qt.keys import ACTIONS, KeyConfig
-from .qt.viewer import Viewer
 from .version import VERSION
 from .qt.safe import safe
 from .saver import Mo2Saver
@@ -168,30 +167,18 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
                 found.append(Contender(where[0], real, winner=i == 0, writable=self._saver.writable(real)))
         return (relative, found) if len(found) > 1 else None
 
-    @safe
-    def _open_compare(self, path: str, text: str, relative: str, contenders: list[Contender],
-                      parent: QWidget) -> None:
+    def _compare_view(self, path: str, text: str, relative: str, contenders: list[Contender],
+                      panel: PreviewPanel) -> DiffView:
+        """The compare view for a preview panel, built the first time Compare is pressed."""
         detection, auto = self._resolve(path, text)
         norm = os.path.normcase(os.path.normpath(path))
         shown = next((i for i, c in enumerate(contenders) if os.path.normcase(os.path.normpath(c.path)) == norm), 0)
         # the file being previewed on the left; against the winner, or the runner-up when it is the winner
         other = 0 if shown != 0 else 1
-        dialog = DiffDialog(relative, contenders, detection, auto, theme=self._theme(),
-                            on_language=lambda language: self._remember(path, language),
-                            left=shown, right=other, saver=self._saver, keys=self._keys(), parent=parent.window())
-        dialog.saved.connect(lambda saved_path, saved_text: self._refresh_viewer(parent, path, saved_path, saved_text))
-        dialog.resize(dialog.sizeHint())
-        dialog.show()
-
-    @staticmethod
-    def _refresh_viewer(viewer: QWidget, shown: str, saved_path: str, text: str) -> None:
-        """The preview shows the file that was just saved: show the new text."""
-        same = os.path.normcase(os.path.normpath(shown)) == os.path.normcase(os.path.normpath(saved_path))
-        if same and isinstance(viewer, Viewer):
-            try:
-                viewer.set_text(text)
-            except RuntimeError:  # the preview was closed meanwhile
-                pass
+        return DiffView(relative, contenders, detection, auto, theme=self._theme(),
+                        on_language=lambda language: self._remember(path, language),
+                        left=shown, right=other, saver=self._saver, keys=self._keys(), on_back=panel.show_view,
+                        parent=panel)
 
     def _owner(self, path: str) -> str:
         org = self._organizer
@@ -202,21 +189,8 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
             return "Overwrite"
         return "Game Data folder"
 
-    @safe
-    def _open_editor(self, target: FileTarget, text: str, note: str, parent: QWidget) -> None:
-        path = target.path or target.relative or ""
-        detection, auto = self._resolve(path, text)
-        dialog = EditorDialog(target, text, detection, auto, saver=self._saver, theme=self._theme(),
-                              wrap=bool(self._setting("wrap_lines")), note=note, keys=self._keys(),
-                              on_language=lambda language: self._remember(path, language), parent=parent.window())
-        if target.path:
-            dialog.saved.connect(lambda saved_path, saved_text: self._refresh_viewer(parent, target.path, saved_path,
-                                                                                   saved_text))
-        dialog.resize(dialog.sizeHint())
-        dialog.show()
-
     def _edit_target(self, path: str, text: str, encoding: str, archive: bool) -> FileTarget | None:
-        """What the Edit button would save, or None when the file cannot be edited at all."""
+        """What editing would save, or None when the file cannot be edited at all."""
         fmt = text_format(text, encoding)
         if archive:
             # a file inside a BSA: no file of its own, only "save in new mod"
@@ -232,8 +206,7 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
     def _viewer(self, path: str, text: str, encoding: str, truncated: bool, compare: bool = False,
                 archive: bool = False) -> QWidget:
         detection, auto = self._resolve(path, text)
-        holder: list[QWidget] = []
-        compare_with = edit_with = None
+        compare_with = None
         if compare:
             try:
                 found = self._contenders(path)
@@ -243,10 +216,10 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
             if found:
                 relative, contenders = found
                 compare_with = (f"Compare ({len(contenders)})",
-                                lambda: self._open_compare(path, text, relative, contenders, holder[0]))
+                                lambda panel: self._compare_view(path, text, relative, contenders, panel))
 
         note = encoding if encoding != "UTF-8" else ""
-        edit_note = note
+        target = None
         if truncated:
             note = (note + " · " if note else "") + "only the start of this file is shown"
         else:
@@ -254,16 +227,11 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
                 target = self._edit_target(path, text, encoding, archive)
             except Exception:
                 log.exception(f"enhanced editor: could not tell whether {path} can be edited")
-                target = None
-            if target is not None:
-                edit_with = ("Edit", lambda: self._open_editor(target, holder[0].text(), edit_note, holder[0]))
 
-        viewer = Viewer(text, detection, auto, theme=self._theme(),
-                        wrap=bool(self._setting("wrap_lines")), note=note,
-                        on_language=lambda language: self._remember(path, language), keys=self._keys(),
-                        compare=compare_with, edit=edit_with)
-        holder.append(viewer)
-        return viewer
+        return PreviewPanel(text, detection, auto, target=target, saver=self._saver, theme=self._theme(),
+                            wrap=bool(self._setting("wrap_lines")), note=note,
+                            on_language=lambda language: self._remember(path, language), keys=self._keys(),
+                            compare=compare_with)
 
     def _keys(self) -> KeyConfig:
         return KeyConfig.from_settings(self._setting)

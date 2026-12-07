@@ -15,7 +15,7 @@ except ImportError:  # pragma: no cover
 
 if QApplication is not None:
     from enhanced_editor.core.detect import Detection
-    from enhanced_editor.qt.diffview import Contender, DiffDialog
+    from enhanced_editor.qt.diffview import Contender, DiffView
 
 WINNER = """[Settings]
 iPlaybackMode = 1
@@ -37,7 +37,7 @@ fPlaybackChance = 100.0
 
 
 @unittest.skipIf(QApplication is None, "PyQt6 is not installed")
-class DiffDialogTests(unittest.TestCase):
+class DiffViewTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -53,7 +53,7 @@ class DiffDialogTests(unittest.TestCase):
         self.contenders = [Contender("Mod Z", paths[0], winner=True), Contender("Mod X (updated)", paths[1]),
                            Contender("Mod Y", paths[2])]
         det = Detection("ini", "extension")
-        self.dialog = DiffDialog(r"SKSE\Plugins\po3_MainMenuVideo.ini", self.contenders, det, det)
+        self.dialog = DiffView(r"SKSE\Plugins\po3_MainMenuVideo.ini", self.contenders, det, det)
         self.dialog.resize(1100, 500)
         self.dialog.show()
         QApplication.processEvents()

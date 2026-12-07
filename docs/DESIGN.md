@@ -10,7 +10,7 @@ Status: milestones 1 to 5.7 done, in development. Target: MO2 2.5.x (Qt 6 / PyQt
 - **Standalone.** Depends only on `mobase` and the PyQt6 that ships with MO2. No other plugins, no external
   packages, no network, no hard-coded paths.
 - **Never changes file contents on its own.** Highlighting is display-only; MO2 keeps owning load and save in its
-  own editors. Our edit and compare windows write only when the user presses Save (5.6, 5.7).
+  own editors. Our preview writes only when the user presses Save (5.6, 5.7).
   Editing shortcuts only change text in editors that are already editable.
 - **Fails soft.** If a hook point is missing (a future MO2 renames a class), that view falls back to plain MO2
   behaviour and logs one line. It never raises into MO2.
@@ -170,7 +170,7 @@ src/enhanced_editor/
     store.py         per-file choices (JSON in MO2's plugin data folder), file keys inside mods
     textio.py        bytes to text (BOMs, UTF-8, Windows-1252), size limit
     saving.py        text back to bytes as read, atomic writes, mod names, where a new mod goes
-    merge.py         merge by key for INI / TOML (the compare window's wand)
+    merge.py         merge by key for INI / TOML (the compare view's wand)
     diff.py          aligned line diff with character spans, change summary
   qt/                PyQt6 widgets, no mobase
     highlighter.py   QSyntaxHighlighter driving core.lexers
@@ -180,8 +180,8 @@ src/enhanced_editor/
     keys.py          shortcut bindings and the per-editor key event filter
     langbutton.py    language menu button (shared by the viewer and the hook)
     viewer.py        preview viewer: language menu, wrap button, Ctrl+G, theme from the active style
-    diffview.py      compare window: two aligned panes, one per contender; editing, » / «, wand, saving
-    editor.py        edit window opened from the preview (asks before losing changes)
+    diffview.py      compare view: two aligned panes, one per contender; editing, » / «, wand, saving
+    preview.py       what the preview window shows: viewer / compare switch, and the unsaved-changes guard
     safe.py          decorator that logs and swallows exceptions in slots (they would abort MO2)
   saver.py           saving for MO2: in place, or in a new mod (createMod, enable, place)
   hook.py            finds MO2's TextEditor widgets and swaps their highlighter for ours
@@ -232,10 +232,17 @@ src/enhanced_editor/
    That check caught a note row ("UTF-8 BOM") on one side only pushing that pane's rows down a line; both
    panes now show or hide their note row together. Slots are wrapped in `qt/safe.py`: an exception in a PyQt
    slot otherwise aborts MO2.
-5.6. **Edit and save from the preview.** **Done.** The preview stays read-only; its **Edit** button opens our
-   own window over it (window-modal), with the editing shortcuts. A window of our own because MO2 closes or
-   replaces the preview (Close, Next / Previous) without asking, so unsaved edits would be lost there; ours asks
-   Save / Discard / Cancel on Esc and on close. **Save** (Ctrl+S, rebindable as `key_save`; only our windows,
+5.6. **Edit and save from the preview.** **Done.** Everything stays inside MO2's preview window (no extra
+   windows): the preview is read-only until its **Edit** toggle unlocks it in place, with the editing
+   shortcuts. What we return from `genFilePreview` is a `PreviewPanel` (`qt/preview.py`): a stack holding the
+   viewer and, once Compare is pressed, the compare view (← Back returns; a small window is enlarged for the
+   two panes). Unsaved text moves with the file between the two, so there is one owner of each edit.
+   MO2's preview window keeps one page per mod that has the file (Next / Previous flip pages and destroy
+   nothing) and closes through its Close button (`accept()`), Esc or the title bar. A `PreviewGuard` (one per
+   window, a child `QObject` found by name) filters those three: the Close button's press is held, the prompt
+   (Save / Discard / Cancel, listing every unsaved file on every page) runs, and the click is replayed if the
+   window may close. A non-spontaneous Hide with unsaved edits still offers Save / Discard as a last resort.
+   **Save** (Ctrl+S, rebindable as `key_save`; only our views,
    never MO2's editors, which have their own) writes the file where it is, keeping its encoding, BOM and line
    ends (`core/saving.py`; Windows-1252 text that gained a character it cannot hold is saved as UTF-8 and the
    user is told). Writes go through a temporary file and `os.replace`; `backup_on_save` keeps `<name>.bak`.
@@ -246,20 +253,22 @@ src/enhanced_editor/
    the same separator). The user's own existing mods are never moved; if one loses the file, or Overwrite holds
    it, the user is told. Files inside BSAs can be edited and saved in a new mod. `saver.py` holds this, tested
    with a stand-in organizer.
-5.7. **Compare: edit, copy changes across, merge.** **Done.** With a saver, both sides of the compare window
+5.7. **Compare: edit, copy changes across, merge.** **Done.** With a saver, both sides of the compare view
    are editable. Each side's text is a list of lines; the views are rebuilt from it after every change, so the
    alignment holds: typing is taken in after a 450 ms pause (filler rows are marked with a `QTextBlockUserData`;
    one still empty is not a line, one typed into becomes one), and the cursor goes back to its line. Qt's undo
-   would not survive the rebuilds, so the window keeps its own (Ctrl+Z / Ctrl+Y, both sides). » / « in the
+   would not survive the rebuilds, so the view keeps its own (Ctrl+Z / Ctrl+Y, both sides). » / « in the
    strip between the panes (Alt+Right / Alt+Left at the cursor) copy one change across (`take_block`). The
    **Merge** wand (`core/merge.py`, INI and TOML) gives one side the other side's layout with its own values:
    there is no common ancestor, so instead of guessing who changed what it matches keys (per section,
    duplicates in order, INI case-insensitive, TOML multi-line values and `[[array]]` tables), keeps your value
    where it differs, keeps new keys' defaults, and leaves out keys the other file no longer has, listing them
    in the report. Unsaved sides show `●`; each side has Save and Save in new mod (which adds the new copy as a
-   contender); closing asks. Checked in MO2 2.5.2 on `po3_MainMenuVideo.ini`: the wand turned 8 differences
+   contender). Checked in MO2 2.5.2 on `po3_MainMenuVideo.ini`: the wand turned 8 differences
    into 2 (the user's `iPlaybackMode` and `iScalingMode` kept, `bDrawSolidBackground` reported as left out),
-   Ctrl+Z restored it; the edit window's unsaved prompt and Discard left the file untouched.
+   Ctrl+Z restored it. In the same preview window: Edit in place, Compare in place with the unsaved line carried
+   over, Esc and MO2's Close button both asked; Cancel kept the window, Discard closed it with the file
+   untouched. Not yet checked live: Save and Save in new mod (createMod, enable, placement).
 6. INI Editor dialog support (if its widget allows it), polish, v1.0.0 on GitHub and Nexus.
 
 ## Release

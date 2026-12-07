@@ -25,7 +25,7 @@ file preview window, and the INI Editor.
   | Enter / Home | Keep the indentation / jump to the first non-blank character |
   | Ctrl+F, F3, Shift+F3 | Find bar, next and previous match |
   | Ctrl+G | Go to line |
-  | Ctrl+S | Save (edit and compare windows) |
+  | Ctrl+S | Save (while editing in the preview) |
 
   Every edit is one undo step. On layouts where Ctrl+/ needs Shift (QWERTZ, for example), Ctrl+Shift+7
   works too, or pick another key.
@@ -34,12 +34,13 @@ file preview window, and the INI Editor.
   you just updated that loses to an older copy. Aligned rows, changed characters marked, F7 / Shift+F7 to jump
   between changes, ignore whitespace, swap sides.
 - **Light and dark** palettes, matched to your MO2 style automatically.
-- **Edit and save** from the preview: **Edit** opens the file in an editor window with the same shortcuts.
+- **Edit and save** right in the preview window: **Edit** unlocks the text, with the same shortcuts, and the
+  preview asks before closing if anything is unsaved.
   **Save** (Ctrl+S) writes it where it is, keeping its encoding and line endings. **Save in new mod…** puts a
   copy at the same path in a new mod (or one you already have, like a "my configs" mod). A new mod is enabled and
   placed right above the mod that wins the file now. Files from the game's own folder or inside a BSA can only
   be saved in a mod.
-- **In the compare window:** edit either side, copy a change across with » / « (Alt+Right / Alt+Left), and use
+- **In the compare view** (same window, ← Back to return): edit either side, copy a change across with » / « (Alt+Right / Alt+Left), and use
   the **Merge** wand for INI and TOML: take the updated file's layout (new keys, comments, order) and keep your
   values. You get a report of what was kept, what's new and which of your keys the new file no longer has.
   Ctrl+Z undoes, and nothing is written until you press Save.

@@ -22,10 +22,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   window gets a Compare button. It opens the versions side by side with aligned rows, changed characters
   marked, F7 / Shift+F7 to step through the changes, an ignore-whitespace toggle and a swap button. Pick any
   two contenders, e.g. the winner against a mod that was just updated.
-- Edit and save: the preview's Edit button opens the file in an editor window (asks before closing with unsaved
-  changes). Save keeps the file's encoding, BOM and line endings; Save in new mod creates a mod (or uses one you
-  name), enables it and places it right above the current winner. `backup_on_save` keeps a `.bak`.
-- Compare window editing: type on either side, » / « copy a change across, Ctrl+Z / Ctrl+Y, Save per side.
+- Edit and save, all inside the preview window: Edit unlocks the text in place, Compare swaps in the two panes
+  (Back returns, unsaved edits come along), and closing the preview asks first when anything is unsaved.
+  Save keeps the file's encoding, BOM and line endings; Save in new mod creates a mod (or uses one you name),
+  enables it and places it right above the current winner. `backup_on_save` keeps a `.bak`.
+- Compare view editing: type on either side, » / « copy a change across, Ctrl+Z / Ctrl+Y, Save per side.
   The Merge wand (INI, TOML) updates one file to the other's layout while keeping its values, with a report.
 - First start: offers to hand those extensions over from Preview Base.
 - Settings: theme, default wrap, highlight size limit, filename rules.

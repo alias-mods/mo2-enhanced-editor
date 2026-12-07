@@ -1,4 +1,5 @@
-"""Compare window: the same file from two mods side by side, highlighted, with the differences marked.
+"""Compare view: the same file from two mods side by side, highlighted, with the differences marked. It lives
+inside MO2's preview window (the preview panel switches between it and the single-file view).
 
 Rows are aligned (a line missing on one side gets a hatched filler there), so both panes scroll together line
 for line. With a `saver` both sides can be edited: by typing, by the » / « arrows between the panes (copy one
@@ -7,7 +8,7 @@ saves where its file is, or in a new mod.
 
 The text of each file is kept as a list of lines; the views are rebuilt from it after every change (typing is
 taken in after a short pause), so the alignment always holds. Qt's own undo would not survive those rebuilds,
-so the window keeps its own: Ctrl+Z / Ctrl+Y step through changes of either side.
+so the view keeps its own: Ctrl+Z / Ctrl+Y step through changes of either side.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from typing import Callable
 from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (QBrush, QColor, QFont, QKeySequence, QPainter, QPalette, QShortcut, QTextBlockUserData,
                          QTextCursor, QTextFormat)
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter,
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter,
                              QTextEdit, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from ..core.detect import Detection
@@ -106,7 +107,7 @@ class _Pane(QWidget):
 class _Bridge(QWidget):
     """The strip between the panes: » copies a change to the right, « to the left."""
 
-    def __init__(self, dialog: "DiffDialog"):
+    def __init__(self, dialog: "DiffView"):
         super().__init__(dialog)
         self.dialog = dialog
         self.setFixedWidth(34)
@@ -166,22 +167,18 @@ class _Bridge(QWidget):
         return super().event(event)
 
 
-class DiffDialog(QDialog):
+class DiffView(QWidget):
     """`on_language` is called with the language the user picked (None for Auto), to remember it per file.
-    `saver` (see `editor.py`) turns on editing and saving; without it the window is read-only.
-    `saved(path, text)` is sent after a side is saved where its file is."""
+    `saver` turns on editing and saving (see `preview.py`); without it the view is read-only. `on_back` adds a
+    Back button. `saved(path, text)` is sent after a side is saved where its file is."""
 
     saved = pyqtSignal(str, str)
 
     def __init__(self, relative: str, contenders: list[Contender], detection: Detection, auto: Detection, *,
                  theme: str = "auto", on_language: Callable[[str | None], None] | None = None,
                  left: int = 0, right: int = 1, saver=None, keys: KeyConfig | None = None,
-                 parent: QWidget | None = None):
+                 on_back: Callable[[], None] | None = None, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setWindowTitle(self.tr("Compare {0}").format(relative.replace("\\", "/")))
-        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-        self.setWindowModality(Qt.WindowModality.WindowModal)
         self.relative = relative
         self.contenders = contenders
         self.saver = saver
@@ -249,8 +246,16 @@ class DiffDialog(QDialog):
         self.lang_button.show_state(detection, auto)
         self.lang_button.picked.connect(self._picked)
 
+        self.back_button = QToolButton(self)
+        self.back_button.setText(self.tr("← Back"))
+        self.back_button.setToolTip(self.tr("Back to this file alone"))
+        self.back_button.setVisible(on_back is not None)
+        if on_back is not None:
+            self.back_button.clicked.connect(lambda _c=False: on_back())
+
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
+        bar.addWidget(self.back_button)
         bar.addWidget(prev_btn)
         bar.addWidget(next_btn)
         bar.addWidget(self.status, 1)
@@ -268,7 +273,8 @@ class DiffDialog(QDialog):
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(2, 1)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
         layout.addLayout(bar)
         layout.addWidget(self.splitter, 1)
 
@@ -287,6 +293,7 @@ class DiffDialog(QDialog):
                 shortcuts.append((config.bindings["save"], lambda: self.save(self._focused_pane())))
         for keys_, slot in shortcuts:
             shortcut = QShortcut(QKeySequence(keys_), self)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(slot)
         # connected last: everything a rebuild touches exists by now
         self.left.combo.currentIndexChanged.connect(self._on_choice)
@@ -655,45 +662,62 @@ class DiffDialog(QDialog):
         self.refresh(keep=True)
         return True
 
-    def confirm_close(self) -> bool:
+    def dirty(self) -> list[Contender]:
         self.commit_typing()
-        dirty = [c for c in self.contenders if self.is_dirty(c)]
-        if not dirty:
-            return True
-        names = "\n".join(f"  {c.name}" for c in dirty)
-        answer = QMessageBox.question(
-            self, self.tr("Unsaved changes"), self.tr("Save your changes to {0} in:\n{1}")
-            .format(self.relative.replace("\\", "/"), names),
-            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Save)
-        if answer == QMessageBox.StandardButton.Discard:
-            self._edits.clear()
-            return True
-        if answer != QMessageBox.StandardButton.Save:
-            return False
+        return [c for c in self.contenders if self.is_dirty(c)]
+
+    def save_dirty(self) -> bool:
+        """Saves every unsaved side where its file is. False (nothing more saved) when one cannot be."""
+        dirty = self.dirty()
         stuck = [c.name for c in dirty if not c.writable]
         if stuck:
             QMessageBox.warning(self, self.tr("Unsaved changes"),
                                 self.tr("These cannot be saved where they are: {0}. Use Save in new mod.")
                                 .format(", ".join(stuck)))
             return False
-        return all(self._save_contender(c) for c in dirty)
+        ok = all(self._save_contender(c) for c in dirty)
+        self._update_labels()
+        return ok
 
-    @safe
-    def reject(self) -> None:  # Esc
-        if self.confirm_close():
-            super().reject()
+    def discard(self) -> None:
+        self._pending = None
+        self._timer.stop()
+        self._edits.clear()
+        self._undo.clear()
+        self._redo.clear()
+        self.refresh(keep=True)
 
-    def closeEvent(self, event) -> None:  # noqa: N802
-        try:
-            ok = self.confirm_close()
-        except Exception:
-            ok = True
-        if ok:
-            self._edits.clear()
-            event.accept()
-        else:
-            event.ignore()
+    # ------------------------------------------------------------------ handing one file to and from the viewer
+
+    def contender_for(self, path: str) -> Contender | None:
+        norm = os.path.normcase(os.path.normpath(path))
+        return next((c for c in self.contenders if os.path.normcase(os.path.normpath(c.path)) == norm), None)
+
+    def adopt(self, path: str, saved: str, current: str) -> None:
+        """The viewer's unsaved text for `path` becomes this view's edit of it."""
+        c = self.contender_for(path)
+        if c is None:
+            return
+        source = self._source(c)
+        source.lines = split_lines(saved)
+        self._store(c.path, split_lines(current))
+        self.refresh(keep=True)
+
+    def release(self, path: str) -> tuple[str, str, bool] | None:
+        """(saved text, current text, unsaved) for `path`, handed back to the viewer: this view forgets the edit."""
+        self.commit_typing()
+        c = self.contender_for(path)
+        if c is None:
+            return None
+        source = self._source(c)
+        saved = join_lines(source.lines, source.fmt)
+        current = join_lines(self.lines(c), source.fmt)
+        dirty = self.is_dirty(c)
+        self._edits.pop(c.path, None)
+        self._undo = [u for u in self._undo if u[0] != c.path]
+        self._redo = [u for u in self._redo if u[0] != c.path]
+        self.refresh(keep=True)
+        return saved, current, dirty
 
     # ------------------------------------------------------------------ navigation
 

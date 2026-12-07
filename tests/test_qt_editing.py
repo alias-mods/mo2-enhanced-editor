@@ -1,5 +1,6 @@
-"""Editing: the edit window, editing and merging in the compare window, and the MO2 saver (with stand-ins for
-MO2's organizer). Offscreen; needs PyQt6, skipped without it."""
+"""Editing: the preview panel (edit in place, compare in place, the close guard), editing and merging in the
+compare view, and the MO2 saver (with stand-ins for MO2's organizer). Offscreen; needs PyQt6, skipped without
+it."""
 import os
 import tempfile
 import unittest
@@ -11,16 +12,17 @@ try:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PyQt6.QtCore import Qt
     from PyQt6.QtTest import QTest
-    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from PyQt6.QtWidgets import (QApplication, QDialog, QMessageBox, QPushButton, QStackedWidget,
+                                 QVBoxLayout)
 except ImportError:  # pragma: no cover
     QApplication = None
 
 from enhanced_editor.core.detect import Detection  # noqa: E402  (pure Python)
+from enhanced_editor.core.saving import FileTarget, TextFormat, encode_text, write_atomic  # noqa: E402
 
 if QApplication is not None:
-    from enhanced_editor.core.saving import FileTarget, TextFormat, encode_text, write_atomic
-    from enhanced_editor.qt.diffview import Contender, DiffDialog
-    from enhanced_editor.qt.editor import EditorDialog
+    from enhanced_editor.qt.diffview import Contender, DiffView
+    from enhanced_editor.qt.preview import PreviewGuard, PreviewPanel
     from enhanced_editor.saver import Mo2Saver
 
 INI = Detection("ini", "extension")
@@ -52,85 +54,213 @@ def read(path):
         return f.read()
 
 
+class FakePreviewDialog(QDialog if QApplication is not None else object):
+    """Like MO2's preview window: a stack of pages (one per mod), Next, and a Close button that accepts."""
+
+    def __init__(self, *pages):
+        super().__init__()
+        self.stack = QStackedWidget(self)
+        for page in pages:
+            self.stack.addWidget(page)
+        self.next_button = QPushButton("Next", self)
+        self.next_button.clicked.connect(lambda: self.stack.setCurrentIndex((self.stack.currentIndex() + 1)
+                                                                            % self.stack.count()))
+        self.close_button = QPushButton("Close", self)
+        self.close_button.setObjectName("closeButton")
+        self.close_button.clicked.connect(self.accept)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.next_button)
+        layout.addWidget(self.stack)
+        layout.addWidget(self.close_button)
+
+
 @unittest.skipIf(QApplication is None, "PyQt6 is not installed")
-class EditorDialogTests(unittest.TestCase):
+class PreviewPanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self.tmp.name, "x.ini")
-        with open(self.path, "wb") as f:
-            f.write(MINE.encode())
+        self.path = os.path.join(self.tmp.name, "z", "x.ini")
+        self.other = os.path.join(self.tmp.name, "x2", "x.ini")
+        write_atomic(self.path, MINE.encode())
+        write_atomic(self.other, NEW.encode())
         self.saver = FakeSaver(self.tmp.name)
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def dialog(self, writable=True):
+    def window(self, writable=True, compare=True):
         target = FileTarget(self.path, r"SKSE\x.ini", TextFormat("UTF-8", "\r\n"), writable, "Mod Z")
-        d = EditorDialog(target, MINE, INI, INI, saver=self.saver)
+        contenders = [Contender("Mod Z", self.path, winner=True, writable=writable), Contender("Mod X", self.other)]
+
+        def make(panel):
+            return DiffView(r"SKSE\x.ini", contenders, INI, INI, saver=self.saver, on_back=panel.show_view,
+                            parent=panel)
+
+        panel = PreviewPanel(MINE, INI, INI, target=target, saver=self.saver,
+                             compare=("Compare (2)", make) if compare else None)
+        d = FakePreviewDialog(panel)
+        d.resize(700, 500)
         d.show()
         QApplication.processEvents()
-        self.addCleanup(lambda: (d.viewer.view.document().setModified(False), d.close()))
-        return d
 
-    def type_at_end(self, d, text):
-        view = d.viewer.view
+        def cleanup():
+            for p in (panel,):
+                p.discard_all()
+            d.close()
+        self.addCleanup(cleanup)
+        return d, panel
+
+    def type_at_end(self, panel, text):
+        view = panel.viewer.view
         cursor = view.textCursor()
         cursor.movePosition(cursor.MoveOperation.End)
         view.setTextCursor(cursor)
         QTest.keyClicks(view, text)
 
-    def test_typing_marks_modified_and_ctrl_s_saves_with_crlf(self):
-        d = self.dialog()
-        self.assertFalse(d.viewer.save_button.isEnabled())
-        self.type_at_end(d, "fNew=2")
-        self.assertTrue(d.isWindowModified())
-        self.assertTrue(d.viewer.save_button.isEnabled())
-        QTest.keyClick(d.viewer.view, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+    def test_read_only_until_edit(self):
+        _d, panel = self.window()
+        v = panel.viewer
+        self.assertTrue(v.view.isReadOnly())
+        self.assertFalse(v.save_button.isVisible())
+        v.edit_button.click()
+        self.assertFalse(v.view.isReadOnly())
+        self.assertTrue(v.save_button.isVisible())
+        self.assertFalse(v.save_button.isEnabled())
+
+    def test_typing_and_ctrl_s_saves_with_crlf(self):
+        _d, panel = self.window()
+        panel.viewer.edit_button.click()
+        self.type_at_end(panel, "fNew=2")
+        self.assertTrue(panel.viewer.save_button.isEnabled())
+        QTest.keyClick(panel.viewer.view, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
         self.assertEqual(read(self.path), (MINE + "fNew=2").encode())
-        self.assertFalse(d.isWindowModified())
+        self.assertFalse(panel.viewer.is_modified())
 
-    def test_edit_shortcuts_work(self):
-        d = self.dialog()
-        d.viewer.view.setFocus()
-        QTest.keyClick(d.viewer.view, Qt.Key.Key_D, Qt.KeyboardModifier.ControlModifier)  # duplicate line 1
-        self.assertTrue(d.viewer.text().startswith("[Settings]\n[Settings]\n"))
+    def test_edit_shortcuts_only_while_editing(self):
+        _d, panel = self.window()
+        view = panel.viewer.view
+        view.setFocus()
+        QTest.keyClick(view, Qt.Key.Key_D, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(panel.viewer.text(), MINE.replace("\r\n", "\n"))
+        panel.viewer.edit_button.click()
+        QTest.keyClick(view, Qt.Key.Key_D, Qt.KeyboardModifier.ControlModifier)  # duplicate line 1
+        self.assertTrue(panel.viewer.text().startswith("[Settings]\n[Settings]\n"))
 
-    def test_read_only_target_saves_in_a_new_mod_and_then_there(self):
-        d = self.dialog(writable=False)
-        self.assertFalse(d.viewer.save_button.isVisible())
-        self.type_at_end(d, "a=1")
-        QTest.keyClick(d.viewer.view, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+    def test_leaving_edit_mode_with_changes_asks(self):
+        _d, panel = self.window()
+        panel.viewer.edit_button.click()
+        self.type_at_end(panel, "x")
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel):
+            panel.viewer.edit_button.click()
+        self.assertTrue(panel.viewer.editing)
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):
+            panel.viewer.edit_button.click()
+        self.assertFalse(panel.viewer.editing)
+        self.assertEqual(panel.viewer.text(), MINE.replace("\r\n", "\n"))
+
+    def test_not_writable_saves_in_a_new_mod_and_then_there(self):
+        _d, panel = self.window(writable=False)
+        panel.viewer.edit_button.click()
+        self.assertFalse(panel.viewer.save_button.isVisible())
+        self.type_at_end(panel, "a=1")
+        QTest.keyClick(panel.viewer.view, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
         new_path = os.path.join(self.tmp.name, "New Mod", "SKSE", "x.ini")
         self.assertEqual(self.saver.calls[-1][:2], ("new", new_path))
         self.assertEqual(read(self.path), MINE.encode())          # the original is untouched
-        self.assertTrue(d.viewer.save_button.isVisible())          # Save now writes the new copy
-        self.assertIn("New Mod", d.windowTitle())
-        self.type_at_end(d, "b")
-        d.viewer.save()
+        self.assertTrue(panel.viewer.save_button.isVisible())      # Save now writes the new copy
+        self.assertIn("New Mod", panel.viewer.note.text())
+        self.type_at_end(panel, "b")
+        panel.viewer.save()
         self.assertEqual(self.saver.calls[-1], ("place", new_path, MINE.replace("\r\n", "\n") + "a=1b"))
 
-    def test_closing_with_changes_asks(self):
-        d = self.dialog()
-        self.type_at_end(d, "x")
+    def test_compare_in_the_same_window_and_back(self):
+        d, panel = self.window()
+        panel.viewer.compare_button.click()
+        self.assertTrue(panel.comparing())
+        self.assertIs(panel.window(), d)
+        self.assertGreaterEqual(d.width(), 700)
+        panel.diff.back_button.click()
+        self.assertFalse(panel.comparing())
+
+    def test_unsaved_text_moves_between_view_and_compare(self):
+        _d, panel = self.window()
+        panel.viewer.edit_button.click()
+        self.type_at_end(panel, "added=1")
+        panel.show_compare()
+        z = panel.diff.contenders[0]
+        self.assertTrue(panel.diff.is_dirty(z))
+        self.assertEqual(panel.diff.lines(z)[-1], "added=1")
+        self.assertFalse(panel.viewer.is_modified())               # one owner at a time
+        panel.diff.take(panel.diff._starts[0], "left")
+        panel.show_view()
+        self.assertTrue(panel.viewer.is_modified())
+        self.assertTrue(panel.viewer.editing)
+        self.assertIn("added=1", panel.viewer.text())
+        self.assertTrue(panel.viewer.text().startswith("; v2\n"))
+        self.assertFalse(panel.diff.is_dirty(z))
+
+    def test_saving_in_compare_updates_the_view(self):
+        _d, panel = self.window()
+        panel.show_compare()
+        panel.diff.take(panel.diff._starts[0], "left")
+        panel.diff.save(panel.diff.left)
+        panel.show_view()
+        self.assertTrue(panel.viewer.text().startswith("; v2\n"))
+        self.assertFalse(panel.viewer.is_modified())
+
+    def test_close_button_asks_and_cancel_keeps_the_window(self):
+        d, panel = self.window()
+        panel.viewer.edit_button.click()
+        self.type_at_end(panel, "x")
         with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel) as q:
-            d.close()
-            self.assertTrue(q.called)
-            self.assertTrue(d.isVisible())
+            QTest.mouseClick(d.close_button, Qt.MouseButton.LeftButton)
+            QApplication.processEvents()
+        self.assertTrue(q.called)
+        self.assertTrue(d.isVisible())
         with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Save):
-            d.reject()
+            QTest.mouseClick(d.close_button, Qt.MouseButton.LeftButton)
+            QApplication.processEvents()
         self.assertFalse(d.isVisible())
         self.assertTrue(read(self.path).endswith(b"x"))
 
-    def test_discard_closes_without_saving(self):
-        d = self.dialog()
-        self.type_at_end(d, "x")
+    def test_escape_and_title_bar_close_ask(self):
+        d, panel = self.window()
+        panel.show_compare()
+        panel.diff.take(panel.diff._starts[0], "left")
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel):
+            QTest.keyClick(panel.diff.left.view, Qt.Key.Key_Escape)
+            self.assertTrue(d.isVisible())
+            d.close()
+            self.assertTrue(d.isVisible())
         with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard):
             d.close()
+        self.assertFalse(d.isVisible())
         self.assertEqual(read(self.path), MINE.encode())
+
+    def test_nothing_unsaved_closes_without_asking(self):
+        d, panel = self.window()
+        with mock.patch.object(QMessageBox, "question") as q:
+            QTest.mouseClick(d.close_button, Qt.MouseButton.LeftButton)
+        self.assertFalse(q.called)
+        self.assertFalse(d.isVisible())
+
+    def test_next_page_keeps_edits_and_one_guard_covers_all_pages(self):
+        target = FileTarget(self.other, r"SKSE\x.ini", TextFormat(), True, "Mod X")
+        second = PreviewPanel(NEW, INI, INI, target=target, saver=self.saver)
+        d, panel = self.window()
+        d.stack.addWidget(second)
+        panel.viewer.edit_button.click()
+        self.type_at_end(panel, "x")
+        d.next_button.click()
+        QApplication.processEvents()
+        self.assertIs(d.stack.currentWidget(), second)
+        self.assertTrue(panel.viewer.is_modified())
+        guards = [g for g in d.findChildren(PreviewGuard)]
+        self.assertEqual(len(guards), 1)
+        self.assertEqual(guards[0].unsaved(), ["Mod Z"])
 
 
 @unittest.skipIf(QApplication is None, "PyQt6 is not installed")
@@ -146,10 +276,8 @@ class CompareEditingTests(unittest.TestCase):
         for path, text in ((self.mine, MINE), (self.new, NEW)):
             write_atomic(path, text.encode())
         self.saver = FakeSaver(self.tmp.name)
-        self.contenders = [Contender("Mod Z", self.mine, winner=True), Contender("Mod X", self.new),
-                           Contender("Game", os.path.join(self.tmp.name, "x2", "x.ini"), writable=False)]
-        self.contenders[2].path = self.new + ""  # same file, but not writable: only used where stated
-        self.d = DiffDialog(r"SKSE\x.ini", self.contenders[:2], INI, INI, saver=self.saver)
+        self.contenders = [Contender("Mod Z", self.mine, winner=True), Contender("Mod X", self.new)]
+        self.d = DiffView(r"SKSE\x.ini", self.contenders, INI, INI, saver=self.saver)
         self.d.resize(1100, 500)
         self.d.show()
         QApplication.processEvents()
@@ -258,19 +386,29 @@ class CompareEditingTests(unittest.TestCase):
         d.save(d.left)
         self.assertEqual(self.saver.calls[-1][0], "new")
 
-    def test_close_asks_when_dirty(self):
+    def test_save_dirty_and_discard(self):
         d = self.d
         d.take(d._starts[0], "left")
-        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel):
-            d.close()
-        self.assertTrue(d.isVisible())
-        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Save):
-            d.close()
-        self.assertFalse(d.isVisible())
+        d.take(d._starts[0], "right") if d._starts else None
+        self.assertTrue(d.dirty())
+        self.assertTrue(d.save_dirty())
+        self.assertFalse(d.dirty())
         self.assertNotEqual(read(self.mine), MINE.encode())
+        d.take(d._starts[0], "left") if d._starts else d.set_lines(self.contenders[0], ["changed"])
+        d.discard()
+        self.assertFalse(d.dirty())
+
+    def test_save_dirty_refuses_a_side_that_cannot_be_saved_in_place(self):
+        d = self.d
+        d.contenders[0].writable = False
+        d.take(d._starts[0], "left")
+        with mock.patch.object(QMessageBox, "warning") as warn:
+            self.assertFalse(d.save_dirty())
+        self.assertTrue(warn.called)
+        self.assertEqual(read(self.mine), MINE.encode())
 
     def test_read_only_without_saver(self):
-        d = DiffDialog(r"SKSE\x.ini", self.contenders[:2], INI, INI)
+        d = DiffView(r"SKSE\x.ini", self.contenders, INI, INI)
         self.addCleanup(d.close)
         self.assertTrue(d.left.view.isReadOnly())
         self.assertFalse(d.bridge.isVisibleTo(d))
