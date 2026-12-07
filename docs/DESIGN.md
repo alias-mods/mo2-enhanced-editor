@@ -1,0 +1,183 @@
+# MO2 Enhanced Editor: design
+
+Syntax highlighting and light IDE comforts for the text views inside Mod Organizer 2: the Mod Info dialog's
+text and INI tabs, the file preview window, and the INI Editor plugin's dialog.
+
+Status: design agreed, not implemented yet. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
+
+## Constraints
+
+- **Standalone.** Depends only on `mobase` and the PyQt6 that ships with MO2. No other plugins, no external
+  packages, no network, no hard-coded paths.
+- **Never changes file contents on its own.** Highlighting is display-only, and MO2 keeps owning load and save.
+  Editing shortcuts only change text in editors that are already editable.
+- **Fails soft.** If a hook point is missing (a future MO2 renames a class), that view falls back to plain MO2
+  behaviour and logs one line. It never raises into MO2.
+- **Testable core.** Detection, tokenising and theme logic live in modules with no `mobase` or Qt widget
+  imports, so they are unit-tested with plain Python outside MO2.
+
+## Where text appears in MO2, and how we reach it
+
+| View | Owner | Hook |
+|---|---|---|
+| File preview (double-click in the Data tab, Conflicts tab, file tree) | Preview plugins (`IPluginPreview`) | **Official API.** We register a preview plugin for our extensions. Users add them to Preview Base's "extensions that should not be previewed" setting so ours takes over. |
+| Mod Info → Textfiles / INI-Files tabs | MO2's `TextEditor` (a `QPlainTextEdit` subclass) | **Widget watcher.** An application-wide event filter spots `TextEditor` instances as they are shown and attaches to them. |
+| Tools → INI Editor | `inieditor.dll`, its own dialog | Same watcher, if it uses a standard `QPlainTextEdit`/`QTextEdit`. **To verify.** |
+| Bottom log pane | MO2 | Out of scope: it is a list view and already colour-coded. |
+
+Found in MO2 2.5.2's `ModOrganizer.exe` (RTTI and meta-object strings):
+
+- `TextEditor` (Q_OBJECT, properties `textColor` / `backgroundColor`)
+- `TextEditorHighlighter` (a `QSyntaxHighlighter` that only paints those two stylesheet colours)
+- `TextEditorLineNumbers` (MO2's own gutter)
+- `TextEditorToolbar` (Save, word wrap, open in Explorer)
+- `TextFilesTab`, `IniFilesTab`, `PreviewDialog`
+
+### Attaching to MO2's `TextEditor`
+
+- Match on `widget.metaObject().className() == "TextEditor"`, then treat it as a `QPlainTextEdit`.
+- Two highlighters on one `QTextDocument` overwrite each other's formats. So we detach MO2's
+  `TextEditorHighlighter` (the `QSyntaxHighlighter` child of the document: `setDocument(None)`) and attach ours.
+  Ours reads the editor's `textColor` / `backgroundColor` properties as its base colours, so stylesheets that
+  set them keep working.
+- **Lifetime:** the highlighter, overlay widgets and event filters are parented to the editor or its document,
+  so Qt deletes them with it. Python keeps no strong references to MO2 widgets. A dangling reference is the
+  classic way to crash MO2.
+
+## Features (v1)
+
+### Highlighting
+
+Languages: **JSON, TOML, INI, LOG**, plus **SPID/KID/BOS distribution INI** (`*_DISTR.ini`, `*_KID.ini`,
+`*_SWAP.ini`). That mode highlights `0x…` form IDs, `~Plugin.esp`, `|` field separators, filter syntax and
+`EditorID`s.
+
+Detection order:
+1. A per-file manual choice saved earlier (see Language selector).
+2. A user pattern rule (for example `*_DISTR.ini` → SPID).
+3. Extension: `.json` → JSON, `.toml` → TOML, `.ini` → INI.
+4. Content sniffing for `.txt`, `.log`, `.cfg` and anything else:
+   - JSON: the text parses with `json`, or starts with `{`/`[` and parses as JSON with comments.
+   - TOML: `[[table]]`, quoted keys or values, arrays, `key = "..."`.
+   - INI: `[Section]` headers, `key=value` lines, `;` comments.
+   - LOG: timestamps or `[ERROR]`/`WARN`/`INFO` level markers on most of the first lines.
+   - Otherwise plain text.
+
+Only the first ~200 lines are sniffed. INI/TOML confusion is cheap, since both highlight almost the same way.
+
+**Size cap:** above a configurable size (default ~2 MB or ~50k lines) highlighting is off, with a hint in the
+selector. A Python `highlightBlock` on a huge log is slow.
+
+### Language selector
+
+- A small button in the editor's **top-right corner** showing the current mode, for example `INI (auto)`.
+  Clicking it opens a menu: Auto, JSON, TOML, INI, SPID/KID, LOG, Plain.
+- Mod Info editor: the plugin adds it to `TextEditorToolbar`'s layout when it finds the toolbar, otherwise it
+  floats it over the editor viewport's top-right corner (repositioned on resize, faint until hovered). Preview:
+  part of our own layout.
+- **Remembered per file** in a JSON store under `organizer.pluginDataPath()`, keyed by the path inside the mod
+  (survives mod renames and moves). A settings action forgets saved choices.
+- Optional "use this for every file matching `<pattern>`" to create a rule.
+
+### Gutter and wrapping
+
+- Mod Info editor: keep MO2's `TextEditorLineNumbers` and restyle it to match the palette.
+- Preview: our own gutter (the Qt "code editor" pattern). The width follows the digit count, and the current
+  line is emphasised in the gutter and faintly across the text.
+- **Wrap long lines: off by default** (setting). Each view has a toggle that doesn't change the default.
+  With wrapping on, the gutter numbers real lines, not screen rows.
+- To verify: whether MO2 persists its own word-wrap state. If it does, don't fight it.
+
+### Keyboard shortcuts
+
+Caught by an event filter on the editor while it has focus. Every action is one undo step
+(`beginEditBlock`/`endEditBlock`). **All bindings can be changed in settings**, because some layouts (AZERTY)
+can't type Ctrl+/ comfortably.
+
+Editing (editable views only):
+
+| Default | Action |
+|---|---|
+| Tab / Shift+Tab | Indent / outdent the line or every selected line. Tab without a selection inserts an indent. |
+| Ctrl+/ | Toggle comment. INI `;` (or `#` if the file already uses `#`), TOML `#`, JSON: none. If all selected lines are commented it uncomments, otherwise it comments, aligned to the indentation. |
+| Enter | Keep the current indentation |
+| Ctrl+D | Duplicate line or selection |
+| Alt+Up / Alt+Down | Move line or selection |
+| Ctrl+Shift+K | Delete line |
+| Home | First non-blank character, then column 0 |
+
+Navigation (all views, the preview included):
+
+| Default | Action |
+|---|---|
+| Ctrl+F | Find bar: highlight all matches, Enter / Shift+Enter for next / previous, Esc to close |
+| Ctrl+G | Go to line |
+
+- Indent style is detected per file (tab, 2 or 4 spaces). A setting overrides it.
+- MO2's own shortcuts (Ctrl+S save) are left alone. Check for collisions with other popular MO2 plugins that
+  bind keys.
+
+### Theming
+
+- Light and dark palettes, picked from the luminance of the active `QPalette` window colour (so any MO2
+  stylesheet works). A setting forces Light or Dark.
+- Token classes: comment, section/table, key, string, number, boolean/null, punctuation, form ID, plugin name,
+  log levels (error, warning, info, debug), timestamp.
+
+## Out of scope
+
+- **Multi-cursor.** Explicitly dropped: too much work for what it gives. Users who need it open an IDE.
+- Autocomplete, linting, folding, minimap.
+- Highlighting MO2's log pane.
+
+## Settings (MO2 → Settings → Plugins)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled_editor_hook` | true | Attach to MO2's Mod Info / INI editors |
+| `theme` | auto | auto / light / dark |
+| `wrap_lines` | false | Default wrap state |
+| `max_highlight_kb` | 2048 | Above this, show plain text |
+| `indent` | auto | auto / tab / 2 / 4 |
+| `pattern_rules` | `*_DISTR.ini=spid;*_KID.ini=spid;*_SWAP.ini=spid` | Pattern → language |
+| `shortcut_*` | as above | One per action |
+
+## Code layout
+
+```
+src/enhanced_editor/
+  __init__.py        createPlugins(): the preview plugin and the editor-hook plugin
+  version.py         VERSION, the single source of truth (read by tools/build_release.py)
+  core/              pure Python, unit-tested
+    detect.py        language detection
+    lexers.py        per-language tokenisers: (start, length, token class) per line, with line state
+    themes.py        palettes as plain data
+    store.py         per-file choices and pattern rules (JSON)
+  qt/
+    highlighter.py   QSyntaxHighlighter driving core.lexers
+    gutter.py        line-number area for our own viewer
+    selector.py      language/wrap corner button
+    shortcuts.py     key handling and edit operations
+    findbar.py       Ctrl+F / Ctrl+G
+  preview.py         IPluginPreview implementation
+  hook.py            application event filter that attaches to MO2's TextEditor
+```
+
+## Milestones
+
+1. **Core:** detection, lexers and themes, with tests.
+2. **Preview plugin:** official API, our own viewer with gutter, selector, wrap, find. Lowest risk.
+3. **Editor hook:** attach to the Mod Info tabs, replace MO2's highlighter, selector in the toolbar or floating.
+4. **Shortcuts.**
+5. **SPID/KID/BOS mode.**
+6. INI Editor dialog support (if its widget allows it), polish, v1.0.0 on GitHub and Nexus.
+
+## Release
+
+- `py tools/build_release.py` writes `dist/MO2-Enhanced-Editor-<version>.zip` with this layout:
+  `plugins/enhanced_editor/…` plus `LICENSE` and `README.md` inside the plugin folder. Users extract it into the
+  MO2 folder (MO2 can't install plugins through its mod installer).
+- GitHub: pushing a `v*` tag runs `.github/workflows/release.yml`, which builds the same zip and attaches it to
+  a GitHub release.
+- Nexus: upload the same zip. The description draft is in `nexus/description.bbcode`.
+- Licence: GPL-3.0, the same as MO2.
