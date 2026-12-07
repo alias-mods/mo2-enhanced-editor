@@ -20,7 +20,7 @@ Status: design agreed, not implemented yet. Target: MO2 2.5.x (Qt 6 / PyQt6, Pyt
 
 | View | Owner | Hook |
 |---|---|---|
-| File preview (double-click in the Data tab, Conflicts tab, file tree) | Preview plugins (`IPluginPreview`) | **Official API.** We register a preview plugin for our extensions. Users add them to Preview Base's "extensions that should not be previewed" setting so ours takes over. |
+| File preview (double-click in the Data tab, Conflicts tab, file tree) | Preview plugins (`IPluginPreview`) | **Official API.** We register a preview plugin for our extensions. Preview Base must not claim them (its `blacklisted_extensions` setting); the plugin offers to set that on first start. |
 | Mod Info → Textfiles / INI-Files tabs | MO2's `TextEditor` (a `QPlainTextEdit` subclass) | **Widget watcher.** An application-wide event filter spots `TextEditor` instances as they are shown and attaches to them. |
 | Tools → INI Editor | `inieditor.dll`, its own dialog | Same watcher, if it uses a standard `QPlainTextEdit`/`QTextEdit`. **To verify.** |
 | Bottom log pane | MO2 | Out of scope: it is a list view and already colour-coded. |
@@ -148,22 +148,22 @@ Navigation (all views, the preview included):
 
 ```
 src/enhanced_editor/
-  __init__.py        createPlugins(): the preview plugin and the editor-hook plugin
+  __init__.py        createPlugins(), imports mobase lazily so the core tests run without MO2
   version.py         VERSION, the single source of truth (read by tools/build_release.py)
+  plugin.py          the one MO2 plugin (an IPluginPreview): settings, previews, Preview Base offer
   core/              pure Python, unit-tested
     model.py         language ids, token classes, Span, UTF-16 offset conversion for Qt
-    detect.py        language detection
+    detect.py        language detection, pattern rules
     lexers.py        per-language tokenisers: (start, length, token class) per line, with line state
     themes.py        palettes as plain data, contrast maths, light/dark pick
-    store.py         per-file choices and pattern rules (JSON), with milestone 2
-  qt/
+    store.py         per-file choices (JSON in MO2's plugin data folder), file keys inside mods
+    textio.py        bytes to text (BOMs, UTF-8, Windows-1252), size limit
+  qt/                PyQt6 widgets, no mobase
     highlighter.py   QSyntaxHighlighter driving core.lexers
-    gutter.py        line-number area for our own viewer
-    selector.py      language/wrap corner button
-    shortcuts.py     key handling and edit operations
-    findbar.py       Ctrl+F / Ctrl+G
-  preview.py         IPluginPreview implementation
-  hook.py            application event filter that attaches to MO2's TextEditor
+    codeview.py      QPlainTextEdit + gutter, current line, find highlights, wrap
+    findbar.py       find bar (Ctrl+F, F3 / Shift+F3)
+    viewer.py        preview viewer: language menu, wrap button, Ctrl+G, theme from the active style
+  hook.py            (milestone 3) application event filter that attaches to MO2's TextEditor
 ```
 
 ## Milestones
@@ -173,7 +173,12 @@ src/enhanced_editor/
    now covered by tests: Nemesis behaviour fragments (`#1234.txt`, XML) were read as INI because of
    `name="…"`, SkyUI's `config.txt` (dotted keys plus `;` comments) was read as TOML, and DynDOLOD's
    `skyrim.esm;000E1ECD;Fern,Scale=2` lists were read as key=value.
-2. **Preview plugin:** official API, our own viewer with gutter, selector, wrap, find. Lowest risk.
+2. **Preview plugin:** official API, our own viewer with gutter, selector, wrap, find. Lowest risk. **Done.**
+   Checked in MO2 2.5.2 (portable, vs15 Dark style) on a KID file (filename rule), EngineFixes.toml and an
+   SKSE plugin log: highlighting, language menu with per-file memory, find with all matches, line numbers,
+   dark palette picked from the style. On first start the plugin offers to add its extensions to Preview Base's
+   `blacklisted_extensions` (MO2 hands an extension to whichever plugin registered first, so Preview Base
+   would win). MO2's Python log bridge ignores `%` arguments: log with f-strings.
 3. **Editor hook:** attach to the Mod Info tabs, replace MO2's highlighter, selector in the toolbar or floating.
 4. **Shortcuts.**
 5. **SPID/KID/BOS mode.**

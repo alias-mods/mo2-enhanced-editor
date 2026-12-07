@@ -29,8 +29,9 @@ It never changes a file on its own: highlighting is display-only, and MO2 still 
 1. Download the release zip from [Releases](https://github.com/alias-mods/mo2-enhanced-editor/releases) or Nexus Mods.
 2. Extract it into your MO2 folder, so that you get `<MO2>/plugins/enhanced_editor/`.
 3. Restart MO2.
-4. To use the highlighted preview window: **Settings → Plugins → Preview Base**, and add
-   `txt,ini,json,toml,log` to the extensions it should not preview.
+4. On first start the plugin asks whether it may take over previews of `txt, ini, json, toml, log, cfg`
+   from MO2's built-in Preview Base plugin. Say yes and restart MO2 once. (It adds them to
+   **Settings → Plugins → Preview Base → blacklisted_extensions**, where you can undo it.)
 
 ## Development
 

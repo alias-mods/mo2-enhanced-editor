@@ -27,6 +27,20 @@ DEFAULT_RULES: tuple[tuple[str, str], ...] = (
     ("*_SWAP.ini", "spid"),   # Base Object Swapper
 )
 
+DEFAULT_RULES_TEXT = ";".join(f"{p}={lang}" for p, lang in DEFAULT_RULES)
+
+
+def parse_rules(text: str) -> list[tuple[str, str]]:
+    """Parses the settings form "*_DISTR.ini=spid; *.cfg=ini" (also one per line). Bad entries are skipped."""
+    rules = []
+    for part in text.replace("\n", ";").split(";"):
+        pattern, sep, language = part.partition("=")
+        pattern, language = pattern.strip(), language.strip().lower()
+        if sep and pattern and language in LANGUAGES:
+            rules.append((pattern, language))
+    return rules
+
+
 SNIFF_LINES = 200            # non-empty lines looked at
 SNIFF_CHARS = 200_000        # characters looked at for the line statistics
 JSON_FULL_PARSE_MAX = 2_000_000

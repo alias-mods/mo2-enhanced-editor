@@ -1,7 +1,6 @@
 """MO2 Enhanced Editor: syntax highlighting and IDE comforts for Mod Organizer 2's text views.
 
-Not implemented yet: createPlugins() returns no plugins, so linking this folder into MO2 is harmless.
-See docs/DESIGN.md for the plan (preview plugin first, then the Mod Info editor hook).
+This module imports nothing from mobase or Qt at import time, so the core can be unit-tested without MO2.
 """
 
 from .version import VERSION
@@ -9,5 +8,7 @@ from .version import VERSION
 __all__ = ["VERSION", "createPlugins"]
 
 
-def createPlugins() -> list:
-    return []
+def createPlugins() -> list:  # noqa: N802 (MO2's entry point name)
+    from .plugin import EnhancedEditorPlugin
+
+    return [EnhancedEditorPlugin()]
