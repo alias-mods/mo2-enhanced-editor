@@ -1,0 +1,405 @@
+"""Per-language line tokenisers. No Qt, no mobase.
+
+Each lexer has the shape of Qt's QSyntaxHighlighter.highlightBlock: it gets one line plus the state the
+previous line ended in, and returns the spans to style plus the state this line ends in. State 0 means "nothing
+open". Indices are Python str indices; the Qt layer converts them with model.to_utf16().
+"""
+from __future__ import annotations
+
+import re
+from typing import Callable
+
+from .model import Span
+
+Lexer = Callable[[str, int], "tuple[list[Span], int]"]
+
+
+def _esc(spans: list[Span], line: str, rx: re.Pattern, start: int, end: int) -> None:
+    for m in rx.finditer(line, start, end):
+        spans.append(Span(m.start(), m.end() - m.start(), "escape"))
+
+
+# --------------------------------------------------------------------------------------------- plain
+
+def lex_plain(line: str, state: int = 0) -> tuple[list[Span], int]:
+    return [], 0
+
+
+# ---------------------------------------------------------------------------------------------- JSON
+# JSON with the usual relaxations seen in mod configs: // and /* */ comments, NaN / Infinity.
+# State: 0 normal, 1 inside a /* */ comment.
+
+_J_STR = re.compile(r'"(?:\\.|[^"\\])*(?:"|\\?$)')  # unterminated strings run to the end of the line
+_J_NUM = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w.])")
+_J_WORD = re.compile(r"(?:[^\W\d]|\$)[\w$]*")  # any letter: c.isalpha() below is Unicode-aware
+_J_KEYTAIL = re.compile(r"\s*:")
+_J_ESC = re.compile(r'\\(?:["\\/bfnrt]|u[0-9A-Fa-f]{4})')
+
+
+def lex_json(line: str, state: int = 0) -> tuple[list[Span], int]:
+    spans: list[Span] = []
+    pos, n = 0, len(line)
+    if state == 1:
+        end = line.find("*/")
+        if end < 0:
+            return ([Span(0, n, "comment")] if n else []), 1
+        spans.append(Span(0, end + 2, "comment"))
+        pos = end + 2
+    while pos < n:
+        c = line[pos]
+        if c in " \t\r":
+            pos += 1
+        elif line.startswith("//", pos):
+            spans.append(Span(pos, n - pos, "comment"))
+            break
+        elif line.startswith("/*", pos):
+            end = line.find("*/", pos + 2)
+            if end < 0:
+                spans.append(Span(pos, n - pos, "comment"))
+                return spans, 1
+            spans.append(Span(pos, end + 2 - pos, "comment"))
+            pos = end + 2
+        elif c == '"':
+            e = _J_STR.match(line, pos).end()
+            spans.append(Span(pos, e - pos, "key" if _J_KEYTAIL.match(line, e) else "string"))
+            _esc(spans, line, _J_ESC, pos + 1, e)
+            pos = e
+        elif (c == "-" or c.isdigit()) and (m := _J_NUM.match(line, pos)):
+            spans.append(Span(pos, m.end() - pos, "number"))
+            pos = m.end()
+        elif c.isalpha() or c in "_$":
+            m = _J_WORD.match(line, pos)
+            word = m.group()
+            if word in ("true", "false", "null"):
+                spans.append(Span(pos, len(word), "constant"))
+            elif word in ("NaN", "Infinity"):
+                spans.append(Span(pos, len(word), "number"))
+            pos = m.end()
+        else:
+            if c in "{}[],:":
+                spans.append(Span(pos, 1, "punctuation"))
+            pos += 1
+    return spans, 0
+
+
+# ---------------------------------------------------------------------------------------------- TOML
+# State bits: 0-1 open multi-line string (0 none, 1 """, 2 '''), 2+ bracket depth (to tell a [table] header
+# from a nested array that starts a line inside a multi-line array).
+
+_T_BARE = r"[A-Za-z0-9_-]+"
+_T_KEY = rf"""(?:{_T_BARE}|"(?:\\.|[^"\\])*"|'[^']*')"""
+_T_KEYCHAIN = rf"{_T_KEY}(?:\s*\.\s*{_T_KEY})*"
+_T_KEYEQ = re.compile(rf"({_T_KEYCHAIN})\s*(=)(?!=)")
+_T_HEADER = re.compile(rf"\s*(\[\[?)\s*({_T_KEYCHAIN})\s*(\]\]?)")
+_T_BASIC = re.compile(r'"(?:\\.|[^"\\])*(?:"|\\?$)')
+_T_LITERAL = re.compile(r"'[^']*(?:'|$)")
+_T_DATETIME = re.compile(
+    r"\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:\d{2})?)?(?![\w:-])"
+    r"|\d{2}:\d{2}:\d{2}(?:\.\d+)?(?![\w:])")
+_T_NUM = re.compile(
+    r"[+-]?(?:0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*|0o[0-7](?:_?[0-7])*|0b[01](?:_?[01])*|inf|nan"
+    r"|\d(?:_?\d)*(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?)(?![\w.])")
+_T_WORD = re.compile(r"[\w-]+")  # Unicode letters too: c.isalpha() below is Unicode-aware
+_T_ESC = re.compile(r'\\(?:[btnfr"\\e]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|\s*$)')
+_T_MAX_DEPTH = 1000
+
+
+def _toml_ml_close(line: str, start: int, delim: str) -> int:
+    """End index (exclusive) of a multi-line string closing at or after `start`, or -1. Up to two extra quote
+    characters right before the delimiter belong to the string."""
+    end = line.find(delim, start)
+    if end < 0:
+        return -1
+    e = end + 3
+    while e < len(line) and line[e] == delim[0] and e - end < 5:
+        e += 1
+    return e
+
+
+def lex_toml(line: str, state: int = 0) -> tuple[list[Span], int]:
+    spans: list[Span] = []
+    n = len(line)
+    mode, depth = state & 3, state >> 2
+    pos = 0
+    expect_key = True
+
+    if mode:  # continuing a multi-line string
+        delim = '"""' if mode == 1 else "'''"
+        e = _toml_ml_close(line, 0, delim)
+        if e < 0:
+            if n:
+                spans.append(Span(0, n, "string"))
+                if mode == 1:
+                    _esc(spans, line, _T_ESC, 0, n)
+            return spans, state
+        spans.append(Span(0, e, "string"))
+        if mode == 1:
+            _esc(spans, line, _T_ESC, 0, e - 3)
+        pos, mode, expect_key = e, 0, False
+    elif depth == 0 and (m := _T_HEADER.match(line)):
+        rest = line[m.end():].lstrip()
+        if not rest or rest.startswith("#"):
+            spans.append(Span(m.start(1), len(m.group(1)), "punctuation"))
+            spans.append(Span(m.start(2), len(m.group(2)), "section"))
+            spans.append(Span(m.start(3), len(m.group(3)), "punctuation"))
+            pos, expect_key = m.end(), False
+
+    while pos < n:
+        c = line[pos]
+        if c in " \t\r":
+            pos += 1
+            continue
+        if c == "#":
+            spans.append(Span(pos, n - pos, "comment"))
+            break
+        if expect_key:
+            expect_key = False
+            if m := _T_KEYEQ.match(line, pos):
+                spans.append(Span(pos, m.end(1) - pos, "key"))
+                spans.append(Span(m.start(2), 1, "punctuation"))
+                pos = m.end()
+                continue
+        if line.startswith('"""', pos) or line.startswith("'''", pos):
+            delim = line[pos:pos + 3]
+            e = _toml_ml_close(line, pos + 3, delim)
+            if e < 0:
+                spans.append(Span(pos, n - pos, "string"))
+                if delim[0] == '"':
+                    _esc(spans, line, _T_ESC, pos + 3, n)
+                return spans, (1 if delim[0] == '"' else 2) | (min(depth, _T_MAX_DEPTH) << 2)
+            spans.append(Span(pos, e - pos, "string"))
+            if delim[0] == '"':
+                _esc(spans, line, _T_ESC, pos + 3, e - 3)
+            pos = e
+        elif c == '"':
+            e = _T_BASIC.match(line, pos).end()
+            spans.append(Span(pos, e - pos, "string"))
+            _esc(spans, line, _T_ESC, pos + 1, e)
+            pos = e
+        elif c == "'":
+            e = _T_LITERAL.match(line, pos).end()
+            spans.append(Span(pos, e - pos, "string"))
+            pos = e
+        elif (c.isdigit() or c in "+-") and (m := (c.isdigit() and _T_DATETIME.match(line, pos))
+                                              or _T_NUM.match(line, pos)):
+            spans.append(Span(pos, m.end() - pos, "number"))
+            pos = m.end()
+        elif c.isalpha() or c == "_":
+            m = _T_WORD.match(line, pos)
+            word = m.group()
+            if word in ("true", "false"):
+                spans.append(Span(pos, len(word), "constant"))
+            elif word in ("inf", "nan"):
+                spans.append(Span(pos, len(word), "number"))
+            pos = m.end()
+        else:
+            if c in "[{":
+                depth += 1
+                expect_key = c == "{"
+            elif c in "]}":
+                depth = max(0, depth - 1)
+            elif c == ",":
+                expect_key = True  # next key of an inline table (in an array a value never matches key =)
+            if c in "[]{},.=":
+                spans.append(Span(pos, 1, "punctuation"))
+            pos += 1
+    return spans, min(depth, _T_MAX_DEPTH) << 2
+
+
+# ----------------------------------------------------------------------------------------------- INI
+# Skyrim-style INI: [Section], key=value, full-line ; or # comments, inline comments after "whitespace ;".
+
+_I_COMMENT = re.compile(r"\s*[;#]")
+_I_SECTION = re.compile(r"(\s*)(\[)([^\]]*)(\])(\s*)(.*)$")
+_I_KV = re.compile(r"\s*([^=;#\s\[][^=]*?)\s*(=)\s*")
+_I_INLINE_COMMENT = re.compile(r"\s;")
+_I_NUMBER = re.compile(r"[+-]?(?:0[xX][0-9A-Fa-f]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)"
+                       r"(?:\s*,\s*[+-]?(?:\d+\.?\d*|\.\d+))*$")
+_I_CONST = {"true", "false", "on", "off", "yes", "no", "null", "none"}
+
+
+def _ini_value(spans: list[Span], line: str, start: int) -> None:
+    value = line[start:]
+    if value.startswith(";"):  # "key= ; note": empty value, then a comment
+        spans.append(Span(start, len(value), "comment"))
+        return
+    if m := _I_INLINE_COMMENT.search(value):
+        spans_comment = Span(start + m.start() + 1, len(value) - m.start() - 1, "comment")
+        value = value[:m.start()]
+    else:
+        spans_comment = None
+    v = value.rstrip()
+    if v:
+        token = None
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            token = "string"
+        elif _I_NUMBER.match(v):
+            token = "number"
+        elif v.lower() in _I_CONST:
+            token = "constant"
+        if token:
+            spans.append(Span(start, len(v), token))
+    if spans_comment:
+        spans.append(spans_comment)
+
+
+def lex_ini(line: str, state: int = 0) -> tuple[list[Span], int]:
+    spans: list[Span] = []
+    if not line.strip():
+        return spans, 0
+    if m := _I_COMMENT.match(line):
+        start = m.end() - 1
+        return [Span(start, len(line) - start, "comment")], 0
+    if m := _I_SECTION.match(line):
+        spans.append(Span(m.start(2), 1, "punctuation"))
+        spans.append(Span(m.start(3), len(m.group(3)), "section"))
+        spans.append(Span(m.start(4), 1, "punctuation"))
+        if m.group(6)[:1] in (";", "#"):
+            spans.append(Span(m.start(6), len(m.group(6)), "comment"))
+        return spans, 0
+    if m := _I_KV.match(line):
+        spans.append(Span(m.start(1), len(m.group(1)), "key"))
+        spans.append(Span(m.start(2), 1, "punctuation"))
+        _ini_value(spans, line, m.end())
+    return spans, 0
+
+
+# ---------------------------------------------------------------------------------- SPID / KID / BOS
+# Distribution INIs: Type = Form|StringFilters|FormFilters|Level|Traits|Count|Chance, forms as EditorID or
+# 0xFormID~Plugin.esp. BOS swap lines have no key: 0x123~A.esp|0x456~B.esp. Comments start with ;.
+
+_S_TOKEN = re.compile(
+    r"(?P<comment>;.*)"
+    r"|(?P<formid>0[xX][0-9A-Fa-f]+)"
+    r"|(?P<tilde>~)"
+    r"|(?P<pipe>\|)"
+    r"|(?P<punct>[,/=()])"
+    r"|(?P<number>(?<![\w.])\d+(?:\.\d+)?(?![\w.]))"
+    r"|(?P<word>[^\s|,/~;=()]+)"
+    r"|(?P<ws>\s+)")
+_S_PLUGIN = re.compile(r"[^|,~;=()]+?\.(?:esp|esm|esl)(?![\w])", re.IGNORECASE)
+_S_FILTER_PREFIX = re.compile(r"[-*+!]+(?=\S)")
+
+
+def _spid_fields(spans: list[Span], line: str, pos: int) -> None:
+    n = len(line)
+    field_start = True  # at the start of a field: a plugin name may stand alone here
+    while pos < n:
+        if field_start and (m := _S_FILTER_PREFIX.match(line, pos)):
+            spans.append(Span(pos, m.end() - pos, "punctuation"))
+            pos = m.end()
+        if field_start and (m := _S_PLUGIN.match(line, pos)) and not line[pos].isspace() \
+                and not line.startswith(("0x", "0X"), pos):
+            spans.append(Span(pos, m.end() - pos, "plugin"))
+            pos, field_start = m.end(), False
+            continue
+        m = _S_TOKEN.match(line, pos)
+        kind, text = m.lastgroup, m.group()
+        if kind == "comment":
+            spans.append(Span(pos, len(text), "comment"))
+            return
+        if kind == "formid":
+            spans.append(Span(pos, len(text), "formid"))
+        elif kind in ("tilde", "pipe", "punct"):
+            spans.append(Span(pos, len(text), "punctuation"))
+        elif kind == "number":
+            spans.append(Span(pos, len(text), "number"))
+        elif kind == "word" and text == "NONE":
+            spans.append(Span(pos, len(text), "constant"))
+        if kind != "ws":
+            field_start = kind in ("tilde", "pipe", "punct")
+        pos = m.end()
+
+
+def lex_spid(line: str, state: int = 0) -> tuple[list[Span], int]:
+    spans: list[Span] = []
+    if not line.strip():
+        return spans, 0
+    if m := _I_COMMENT.match(line):
+        start = m.end() - 1
+        return [Span(start, len(line) - start, "comment")], 0
+    if (m := _I_SECTION.match(line)) and "|" not in line:
+        spans.append(Span(m.start(2), 1, "punctuation"))
+        spans.append(Span(m.start(3), len(m.group(3)), "section"))
+        spans.append(Span(m.start(4), 1, "punctuation"))
+        if m.group(6)[:1] in (";", "#"):
+            spans.append(Span(m.start(6), len(m.group(6)), "comment"))
+        return spans, 0
+    if (m := _I_KV.match(line)) and not line.lstrip().startswith(("0x", "0X")):
+        spans.append(Span(m.start(1), len(m.group(1)), "key"))
+        spans.append(Span(m.start(2), 1, "punctuation"))
+        _spid_fields(spans, line, m.end())
+    else:
+        _spid_fields(spans, line, 0)
+    return spans, 0
+
+
+# ----------------------------------------------------------------------------------------------- log
+# Timestamps at the start of a line (ISO, time only, Papyrus "[12/06/2026 - 06:35:12PM]"), level markers
+# ([error], [W], ERROR, warning:), quoted strings, hex numbers, plugin file names.
+
+LOG_TIMESTAMP = re.compile(
+    r"\s*[\[(]?(?:"
+    r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?"
+    r"|\d{1,2}/\d{1,2}/\d{4}\s*-?\s*\d{1,2}:\d{2}:\d{2}\s?(?:[AaPp][Mm])?"
+    r"|\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?"
+    r")[\])]?")
+_LEVELS = {
+    "error": "error", "err": "error", "fatal": "error", "critical": "error", "crit": "error", "e": "error",
+    "f": "error", "c": "error",
+    "warning": "warning", "warn": "warning", "w": "warning",
+    "info": "info", "information": "info", "notice": "info", "i": "info",
+    "debug": "debug", "trace": "debug", "verbose": "debug", "d": "debug", "t": "debug",
+}
+LOG_LEVEL = re.compile(
+    r"\[(?P<b>error|err|fatal|critical|crit|warning|warn|info|information|notice|debug|trace|verbose|[EFCWIDT])\]"
+    r"|<(?P<a>error|warning|warn|info|debug|trace)>"
+    r"|(?-i:\b(?P<u>ERROR|FATAL|CRITICAL|WARNING|WARN|INFO|DEBUG|TRACE|VERBOSE)\b)"  # bare words: capitals only
+    r"|(?-i:\b(?P<c>[Ee]rror|[Ww]arning|[Ff]atal)(?=:))",                             # "error: ..."
+    re.IGNORECASE)
+_L_OTHER = re.compile(
+    r'(?P<string>"[^"\n]*")'
+    r"|(?P<number>\b0[xX][0-9A-Fa-f]+\b)"
+    r"|(?P<plugin>[\w\-'&!]+\.(?:esp|esm|esl)\b)",
+    re.IGNORECASE)
+
+
+def log_level_of(match: re.Match) -> str:
+    word = next(g for g in match.groups() if g)
+    return _LEVELS[word.lower()]
+
+
+def lex_log(line: str, state: int = 0) -> tuple[list[Span], int]:
+    spans: list[Span] = []
+    if not line.strip():
+        return spans, 0
+    if (m := LOG_TIMESTAMP.match(line)) and m.end() > m.start():
+        start = len(m.group()) - len(m.group().lstrip())
+        spans.append(Span(start, m.end() - start, "timestamp"))
+    for m in _L_OTHER.finditer(line):
+        spans.append(Span(m.start(), m.end() - m.start(), m.lastgroup))
+    for m in LOG_LEVEL.finditer(line):
+        spans.append(Span(m.start(), m.end() - m.start(), log_level_of(m)))
+    return spans, 0
+
+
+# ---------------------------------------------------------------------------------------------------
+
+LEXERS: dict[str, Lexer] = {
+    "json": lex_json,
+    "toml": lex_toml,
+    "ini": lex_ini,
+    "spid": lex_spid,
+    "log": lex_log,
+    "plain": lex_plain,
+}
+
+
+def lex_text(text: str, language: str) -> list[list[Span]]:
+    """Lexes a whole text line by line, carrying state (what the Qt highlighter does block by block)."""
+    lexer = LEXERS.get(language, lex_plain)
+    state, out = 0, []
+    for line in text.split("\n"):
+        spans, state = lexer(line.rstrip("\r"), state)
+        out.append(spans)
+    return out

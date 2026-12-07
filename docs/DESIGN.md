@@ -129,6 +129,8 @@ Navigation (all views, the preview included):
 - **Multi-cursor.** Explicitly dropped: too much work for what it gives. Users who need it open an IDE.
 - Autocomplete, linting, folding, minimap.
 - Highlighting MO2's log pane.
+- XML, for now. Detection leaves it plain. It is the best candidate for a later version: FOMOD
+  `ModuleConfig.xml` and Nemesis behaviour files are common things to read in MO2.
 
 ## Settings (MO2 → Settings → Plugins)
 
@@ -149,10 +151,11 @@ src/enhanced_editor/
   __init__.py        createPlugins(): the preview plugin and the editor-hook plugin
   version.py         VERSION, the single source of truth (read by tools/build_release.py)
   core/              pure Python, unit-tested
+    model.py         language ids, token classes, Span, UTF-16 offset conversion for Qt
     detect.py        language detection
     lexers.py        per-language tokenisers: (start, length, token class) per line, with line state
-    themes.py        palettes as plain data
-    store.py         per-file choices and pattern rules (JSON)
+    themes.py        palettes as plain data, contrast maths, light/dark pick
+    store.py         per-file choices and pattern rules (JSON), with milestone 2
   qt/
     highlighter.py   QSyntaxHighlighter driving core.lexers
     gutter.py        line-number area for our own viewer
@@ -165,7 +168,11 @@ src/enhanced_editor/
 
 ## Milestones
 
-1. **Core:** detection, lexers and themes, with tests.
+1. **Core:** detection, lexers and themes, with tests. **Done.** Checked against a real mod list (29,592 text
+   files, 2.2 M lines): no lexer crashes, detection about 0.1 ms per file. That run caught three wrong guesses,
+   now covered by tests: Nemesis behaviour fragments (`#1234.txt`, XML) were read as INI because of
+   `name="…"`, SkyUI's `config.txt` (dotted keys plus `;` comments) was read as TOML, and DynDOLOD's
+   `skyrim.esm;000E1ECD;Fern,Scale=2` lists were read as key=value.
 2. **Preview plugin:** official API, our own viewer with gutter, selector, wrap, find. Lowest risk.
 3. **Editor hook:** attach to the Mod Info tabs, replace MO2's highlighter, selector in the toolbar or floating.
 4. **Shortcuts.**
