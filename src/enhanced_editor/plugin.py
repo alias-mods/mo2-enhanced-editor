@@ -1,6 +1,5 @@
-"""The MO2 plugin: a preview plugin (official IPluginPreview API) that shows text files highlighted.
-
-Later milestones attach to MO2's own editors from here too, so this one plugin holds every setting.
+"""The MO2 plugin: a preview plugin (official IPluginPreview API) that shows text files highlighted, and the
+hook that highlights MO2's own text editors (Mod Info dialog). One plugin, so one place for every setting.
 """
 from __future__ import annotations
 
@@ -14,6 +13,7 @@ from PyQt6.QtWidgets import QLabel, QMessageBox, QWidget
 from .core.detect import DEFAULT_RULES_TEXT, Detection, detect, parse_rules
 from .core.store import ChoiceStore, file_key
 from .core.textio import decode_bytes, read_text
+from .hook import EditorHook
 from .qt.viewer import Viewer
 from .version import VERSION
 
@@ -30,6 +30,7 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         super().__init__()
         self._organizer: mobase.IOrganizer | None = None
         self._store: ChoiceStore | None = None
+        self._hook: EditorHook | None = None
 
     # ------------------------------------------------------------------ IPlugin
 
@@ -46,8 +47,8 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         return "alias"
 
     def description(self) -> str:
-        return ("Syntax highlighting for JSON, TOML, INI, SPID/KID/BOS and log files in MO2's preview window, "
-                "with line numbers, find (Ctrl+F) and go to line (Ctrl+G).")
+        return ("Syntax highlighting for JSON, TOML, INI, SPID/KID/BOS and log files in MO2's preview window "
+                "and in the Mod Info dialog's text editors, with line numbers, find (Ctrl+F) and go to line (Ctrl+G).")
 
     def version(self) -> mobase.VersionInfo:
         return mobase.VersionInfo(*(int(p) for p in VERSION.split(".")[:3]))
@@ -61,6 +62,8 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
             mobase.PluginSetting("pattern_rules", "File name patterns that force a language, as "
                                  "pattern=language separated by ; (languages: json, toml, ini, spid, log, plain).",
                                  DEFAULT_RULES_TEXT),
+            mobase.PluginSetting("highlight_mo2_editors", "Also highlight MO2's own text editors (Mod Info "
+                                 "dialog: Text Files and INI Files tabs). Takes effect after a restart.", True),
             mobase.PluginSetting("offer_preview_base_setup", "On startup, offer to let this plugin preview the "
                                  "text files Preview Base would otherwise take.", True),
         ]
@@ -103,33 +106,46 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
             pass
         return roots
 
-    def _viewer(self, path: str, text: str, encoding: str, truncated: bool) -> QWidget:
-        key = file_key(path, self._roots())
+    def _resolve(self, path: str | None, text: str) -> tuple[Detection, Detection]:
+        """(language to apply, what detection alone says). Without a path: content only, nothing remembered."""
         rules = parse_rules(str(self._setting("pattern_rules") or ""))
-        auto = detect(text, path, rules=rules)
-        manual = self._store.get(key)
+        auto = detect(text, path or "", rules=rules)
+        manual = self._store.get(file_key(path, self._roots())) if path else None
         detection = Detection(manual, "manual") if manual else auto
-
         limit_kb = int(self._setting("max_highlight_kb") or 0)
         if detection.reason != "manual" and limit_kb > 0 and len(text) > limit_kb * 1024:
             detection = Detection("plain", "size")
+        return detection, auto
+
+    def _remember(self, path: str, language: str | None) -> None:
+        try:
+            self._store.set(file_key(path, self._roots()), language)
+        except OSError:
+            log.exception("enhanced editor: could not save the language choice")
+
+    def _viewer(self, path: str, text: str, encoding: str, truncated: bool) -> QWidget:
+        detection, auto = self._resolve(path, text)
 
         note = encoding if encoding != "UTF-8" else ""
         if truncated:
             note = (note + " · " if note else "") + "only the start of this file is shown"
 
-        def remember(language: str | None) -> None:
-            try:
-                self._store.set(key, language)
-            except OSError:
-                log.exception("enhanced editor: could not save the language choice")
+        return Viewer(text, detection, auto, theme=self._theme(),
+                      wrap=bool(self._setting("wrap_lines")), note=note,
+                      on_language=lambda language: self._remember(path, language))
 
-        return Viewer(text, detection, auto, theme=str(self._setting("theme") or "auto"),
-                      wrap=bool(self._setting("wrap_lines")), note=note, on_language=remember)
+    def _theme(self) -> str:
+        return str(self._setting("theme") or "auto")
 
     # ------------------------------------------------------------------ first-run offer
 
     def _on_ui_ready(self, main_window) -> None:
+        try:
+            if self._setting("highlight_mo2_editors"):
+                self._hook = EditorHook(self._resolve, self._remember, self._theme, parent=main_window)
+                self._hook.install()
+        except Exception:
+            log.exception("enhanced editor: could not hook MO2's editors")
         try:
             self._offer_preview_base_setup(main_window)
         except Exception:

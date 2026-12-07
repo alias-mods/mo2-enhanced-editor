@@ -4,24 +4,15 @@ from __future__ import annotations
 from typing import Callable
 
 from PyQt6.QtCore import QEvent, QSize, Qt
-from PyQt6.QtGui import QActionGroup, QColor, QKeySequence, QPalette, QShortcut
-from PyQt6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QMenu, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtGui import QColor, QKeySequence, QPalette, QShortcut
+from PyQt6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from ..core.detect import Detection
-from ..core.model import LANGUAGES
 from ..core.themes import palette_for
 from .codeview import CodeView
 from .findbar import FindBar
 from .highlighter import Highlighter
-
-REASON_TEXT = {
-    "manual": "",            # the user's own pick: no suffix
-    "rule": " (rule)",
-    "extension": " (auto)",
-    "content": " (auto)",
-    "default": " (auto)",
-    "size": " (file too large)",
-}
+from .langbutton import LanguageButton
 
 
 class Viewer(QWidget):
@@ -49,17 +40,15 @@ class Viewer(QWidget):
 
         self.note = QLabel(note, self)
         self.note.setVisible(bool(note))
-        self.lang_button = QToolButton(self)
-        self.lang_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.lang_button.setToolTip(self.tr("Highlighting language. Pick one if the guess is wrong; "
-                                            "it is remembered for this file."))
+        self.lang_button = LanguageButton(self)
+        self.lang_button.show_state(detection, auto_detection)
+        self.lang_button.picked.connect(self._picked)
         self.wrap_button = QToolButton(self)
         self.wrap_button.setText(self.tr("Wrap"))
         self.wrap_button.setCheckable(True)
         self.wrap_button.setChecked(wrap)
         self.wrap_button.setToolTip(self.tr("Wrap long lines"))
         self.wrap_button.toggled.connect(self.view.set_wrap)
-        self._build_menu()
 
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
@@ -88,38 +77,12 @@ class Viewer(QWidget):
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(900, 650)
 
-    # ------------------------------------------------------------------ language menu
+    # ------------------------------------------------------------------ language
 
-    def _build_menu(self) -> None:
-        menu = QMenu(self)
-        group = QActionGroup(menu)
-        group.setExclusive(True)
-        auto = menu.addAction(self.tr("Auto ({0})").format(LANGUAGES[self._auto.language]))
-        auto.setCheckable(True)
-        auto.setData(None)
-        group.addAction(auto)
-        menu.addSeparator()
-        for lang, title in LANGUAGES.items():
-            action = menu.addAction(title)
-            action.setCheckable(True)
-            action.setData(lang)
-            group.addAction(action)
-        for action in group.actions():
-            manual = self._detection.reason == "manual"
-            action.setChecked(action.data() == (self._detection.language if manual else None))
-        group.triggered.connect(self._picked)
-        self.lang_button.setMenu(menu)
-        self._update_button()
-
-    def _update_button(self) -> None:
-        d = self._detection
-        self.lang_button.setText(LANGUAGES[d.language] + REASON_TEXT.get(d.reason, ""))
-
-    def _picked(self, action) -> None:
-        lang = action.data()
+    def _picked(self, lang: str | None) -> None:
         self._detection = Detection(lang, "manual") if lang else self._auto
         self.highlighter.set_language(self._detection.language)
-        self._update_button()
+        self.lang_button.show_state(self._detection, self._auto)
         if self._on_language:
             self._on_language(lang)
 

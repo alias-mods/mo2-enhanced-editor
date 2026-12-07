@@ -21,7 +21,7 @@ Status: design agreed, not implemented yet. Target: MO2 2.5.x (Qt 6 / PyQt6, Pyt
 | View | Owner | Hook |
 |---|---|---|
 | File preview (double-click in the Data tab, Conflicts tab, file tree) | Preview plugins (`IPluginPreview`) | **Official API.** We register a preview plugin for our extensions. Preview Base must not claim them (its `blacklisted_extensions` setting); the plugin offers to set that on first start. |
-| Mod Info → Textfiles / INI-Files tabs | MO2's `TextEditor` (a `QPlainTextEdit` subclass) | **Widget watcher.** An application-wide event filter spots `TextEditor` instances as they are shown and attaches to them. |
+| Mod Info → Textfiles / INI-Files tabs | MO2's `TextEditor` (a `QPlainTextEdit` subclass) | **Widget watcher.** No application-wide event filter (every MO2 event would pass through Python): on `focusWindowChanged` the hook scans visible windows for `TextEditor` instances, and `focusChanged` catches one that gets focus. |
 | Tools → INI Editor | `inieditor.dll`, its own dialog | Same watcher, if it uses a standard `QPlainTextEdit`/`QTextEdit`. **To verify.** |
 | Bottom log pane | MO2 | Out of scope: it is a list view and already colour-coded. |
 
@@ -40,6 +40,12 @@ Found in MO2 2.5.2's `ModOrganizer.exe` (RTTI and meta-object strings):
   `TextEditorHighlighter` (the `QSyntaxHighlighter` child of the document: `setDocument(None)`) and attach ours.
   Ours reads the editor's `textColor` / `backgroundColor` properties as its base colours, so stylesheets that
   set them keep working.
+- The file path comes from the read-only `QLineEdit` inside `TextEditorToolbar`; the language button is added to
+  that toolbar's layout (or floats over the editor's top-right corner if the toolbar is not found). Detection
+  reruns when the path field changes or the whole document is replaced (MO2 loads with `setPlainText`).
+  Choices are shared with the preview window (same file key).
+- Widget tree seen in 2.5.2 (`textFileEditor`): `QWidget` > `TextEditorToolbar` (3 `QToolButton`, `QLineEdit`)
+  + `TextEditor` (viewport, scroll bars, `TextEditorLineNumbers`). The Text Files and INI Files tabs each have one.
 - **Lifetime:** the highlighter, overlay widgets and event filters are parented to the editor or its document,
   so Qt deletes them with it. Python keeps no strong references to MO2 widgets. A dangling reference is the
   classic way to crash MO2.
@@ -136,10 +142,10 @@ Navigation (all views, the preview included):
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled_editor_hook` | true | Attach to MO2's Mod Info / INI editors |
+| `highlight_mo2_editors` | true | Attach to MO2's Mod Info editors (restart to apply) |
 | `theme` | auto | auto / light / dark |
 | `wrap_lines` | false | Default wrap state |
-| `max_highlight_kb` | 2048 | Above this, show plain text |
+| `max_highlight_kb` | 1024 | Above this, show plain text |
 | `indent` | auto | auto / tab / 2 / 4 |
 | `pattern_rules` | `*_DISTR.ini=spid;*_KID.ini=spid;*_SWAP.ini=spid` | Pattern → language |
 | `shortcut_*` | as above | One per action |
@@ -162,8 +168,9 @@ src/enhanced_editor/
     highlighter.py   QSyntaxHighlighter driving core.lexers
     codeview.py      QPlainTextEdit + gutter, current line, find highlights, wrap
     findbar.py       find bar (Ctrl+F, F3 / Shift+F3)
+    langbutton.py    language menu button (shared by the viewer and the hook)
     viewer.py        preview viewer: language menu, wrap button, Ctrl+G, theme from the active style
-  hook.py            (milestone 3) application event filter that attaches to MO2's TextEditor
+  hook.py            finds MO2's TextEditor widgets and swaps their highlighter for ours
 ```
 
 ## Milestones
@@ -180,6 +187,9 @@ src/enhanced_editor/
    `blacklisted_extensions` (MO2 hands an extension to whichever plugin registered first, so Preview Base
    would win). MO2's Python log bridge ignores `%` arguments: log with f-strings.
 3. **Editor hook:** attach to the Mod Info tabs, replace MO2's highlighter, selector in the toolbar or floating.
+   **Done.** Checked in MO2 2.5.2 on Main Menu Video Settings (`po3_MainMenuVideo.ini`): both tabs attach, the
+   button sits in MO2's toolbar, detection reruns on Next/Previous, a pick is remembered and Auto clears it.
+   Not yet checked: a light style, and saving after an edit (MO2's own save path; we never touch the text).
 4. **Shortcuts.**
 5. **SPID/KID/BOS mode.**
 6. INI Editor dialog support (if its widget allows it), polish, v1.0.0 on GitHub and Nexus.
