@@ -2,17 +2,18 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QToolButton, QWidget
 
-from .codeview import MAX_FIND_HIGHLIGHTS, CodeView
+from .finder import MAX_FIND_HIGHLIGHTS, Finder
 
 
 class FindBar(QWidget):
     closed = pyqtSignal()
 
-    def __init__(self, view: CodeView, parent: QWidget | None = None):
+    def __init__(self, view: QPlainTextEdit, finder: Finder, parent: QWidget | None = None):
         super().__init__(parent)
         self._view = view
+        self._finder = finder
         self._count = 0
 
         self.edit = QLineEdit(self)
@@ -59,7 +60,7 @@ class FindBar(QWidget):
 
     def close_bar(self) -> None:
         self.hide()
-        self._view.clear_find()
+        self._finder.clear()
         self._view.setFocus()
         self.closed.emit()
 
@@ -67,18 +68,18 @@ class FindBar(QWidget):
         if not self.isVisible():
             self.open_bar()
             return
-        self._view.find_step(self.edit.text(), self.case.isChecked(), backward)
+        self._finder.find_step(self.edit.text(), self.case.isChecked(), backward)
         self._show_status()
 
     def _refresh(self) -> None:
         text = self.edit.text()
-        self._count = self._view.highlight_all(text, self.case.isChecked())
+        self._count = self._finder.highlight_all(text, self.case.isChecked())
         if text and self._count:
             # jump to the first match at or after the cursor, like browsers do
             cursor = self._view.textCursor()
             cursor.setPosition(cursor.selectionStart())
             self._view.setTextCursor(cursor)
-            self._view.find_step(text, self.case.isChecked())
+            self._finder.find_step(text, self.case.isChecked())
         self._show_status()
 
     def _show_status(self) -> None:
@@ -89,7 +90,7 @@ class FindBar(QWidget):
             self.status.setText(self.tr("No results"))
         else:
             more = "+" if self._count >= MAX_FIND_HIGHLIGHTS else ""
-            self.status.setText(f"{self._view.match_index()} / {self._count}{more}")
+            self.status.setText(f"{self._finder.match_index()} / {self._count}{more}")
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
         if obj is self.edit and event.type() == QEvent.Type.KeyPress:

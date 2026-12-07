@@ -4,14 +4,16 @@ from __future__ import annotations
 from typing import Callable
 
 from PyQt6.QtCore import QEvent, QSize, Qt
-from PyQt6.QtGui import QColor, QKeySequence, QPalette, QShortcut
-from PyQt6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtGui import QColor, QPalette, QShortcut
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from ..core.detect import Detection
 from ..core.themes import palette_for
 from .codeview import CodeView
+from .finder import ask_go_to_line
 from .findbar import FindBar
 from .highlighter import Highlighter
+from .keys import KeyConfig
 from .langbutton import LanguageButton
 
 
@@ -20,6 +22,7 @@ class Viewer(QWidget):
 
     def __init__(self, text: str, detection: Detection, auto_detection: Detection, *, theme: str = "auto",
                  wrap: bool = False, note: str = "", on_language: Callable[[str | None], None] | None = None,
+                 keys: KeyConfig | None = None,
                  parent: QWidget | None = None):
         super().__init__(parent)
         self._theme = theme
@@ -35,7 +38,7 @@ class Viewer(QWidget):
         self.view.setPlainText(text)
         self.view.set_wrap(wrap)
         self.highlighter = Highlighter(self.view.document(), detection.language, palette_for(theme))
-        self.find_bar = FindBar(self.view, self)
+        self.find_bar = FindBar(self.view, self.view.finder, self)
         self.find_bar.hide()
 
         self.note = QLabel(note, self)
@@ -63,14 +66,15 @@ class Viewer(QWidget):
         layout.addWidget(self.view, 1)
         layout.addWidget(self.find_bar)
 
-        def shortcut(keys, slot):
-            s = QShortcut(keys, self)
-            s.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-            s.activated.connect(slot)
-        shortcut(QKeySequence(QKeySequence.StandardKey.Find), self.find_bar.open_bar)
-        shortcut(QKeySequence("F3"), lambda: self.find_bar.step())
-        shortcut(QKeySequence("Shift+F3"), lambda: self.find_bar.step(backward=True))
-        shortcut(QKeySequence("Ctrl+G"), self.go_to_line)
+        # the viewer is read-only: only the navigation shortcuts apply, across the whole viewer (find bar too)
+        bindings = (keys or KeyConfig.from_settings(lambda _k: None)).bindings
+        slots = {"find": self.find_bar.open_bar, "find_next": lambda: self.find_bar.step(),
+                 "find_previous": lambda: self.find_bar.step(backward=True), "go_to_line": self.go_to_line}
+        for name, slot in slots.items():
+            if name in bindings:
+                s = QShortcut(bindings[name], self)
+                s.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+                s.activated.connect(slot)
 
         self._update_theme()
 
@@ -114,8 +118,4 @@ class Viewer(QWidget):
     # ------------------------------------------------------------------ actions
 
     def go_to_line(self) -> None:
-        current = self.view.textCursor().blockNumber() + 1
-        line, ok = QInputDialog.getInt(self, self.tr("Go to line"), self.tr("Line (1 - {0}):")
-                                       .format(self.view.blockCount()), current, 1, self.view.blockCount())
-        if ok:
-            self.view.go_to_line(line)
+        ask_go_to_line(self.view, self)

@@ -11,5 +11,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   numbers, a language menu remembered per file, wrap toggle, find (Ctrl+F, F3) and go to line (Ctrl+G).
 - Mod Info dialog: the Text Files and INI Files tabs are highlighted too, with the language menu in MO2's own
   editor toolbar. Choices are shared with the preview window. Turn off with `highlight_mo2_editors`.
+- Shortcuts in the Mod Info editor: Tab / Shift+Tab indent, Ctrl+/ comments (`;` INI, `#` TOML), Ctrl+D
+  duplicates, Alt+Up / Alt+Down move lines, Ctrl+Shift+K deletes, Enter keeps the indentation, Home goes to
+  the first non-blank character. Find bar (Ctrl+F, F3) and go to line (Ctrl+G) there too. Every binding can be
+  changed or turned off in the plugin settings, the preview window's included.
 - First start: offers to hand those extensions over from Preview Base.
 - Settings: theme, default wrap, highlight size limit, filename rules.

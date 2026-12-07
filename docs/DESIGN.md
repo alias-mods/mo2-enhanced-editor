@@ -3,7 +3,7 @@
 Syntax highlighting and light IDE comforts for the text views inside Mod Organizer 2: the Mod Info dialog's
 text and INI tabs, the file preview window, and the INI Editor plugin's dialog.
 
-Status: design agreed, not implemented yet. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
+Status: milestones 1 to 4 done, in development. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
 
 ## Constraints
 
@@ -148,7 +148,9 @@ Navigation (all views, the preview included):
 | `max_highlight_kb` | 1024 | Above this, show plain text |
 | `indent` | auto | auto / tab / 2 / 4 |
 | `pattern_rules` | `*_DISTR.ini=spid;*_KID.ini=spid;*_SWAP.ini=spid` | Pattern → language |
-| `shortcut_*` | as above | One per action |
+| `auto_indent` | true | Enter keeps the indentation |
+| `smart_home` | true | Home: first non-blank character, then column 0 |
+| `key_<action>` | as above | One per action (`key_toggle_comment`, `key_move_up`, ...). Empty turns it off. Read when an editor opens, so no restart is needed |
 
 ## Code layout
 
@@ -159,6 +161,7 @@ src/enhanced_editor/
   plugin.py          the one MO2 plugin (an IPluginPreview): settings, previews, Preview Base offer
   core/              pure Python, unit-tested
     model.py         language ids, token classes, Span, UTF-16 offset conversion for Qt
+    editops.py       line operations behind the shortcuts (indent, comment, move, smart Home...)
     detect.py        language detection, pattern rules
     lexers.py        per-language tokenisers: (start, length, token class) per line, with line state
     themes.py        palettes as plain data, contrast maths, light/dark pick
@@ -167,7 +170,9 @@ src/enhanced_editor/
   qt/                PyQt6 widgets, no mobase
     highlighter.py   QSyntaxHighlighter driving core.lexers
     codeview.py      QPlainTextEdit + gutter, current line, find highlights, wrap
+    finder.py        find highlights and go to line for any QPlainTextEdit (keeps MO2's own extra selections)
     findbar.py       find bar (Ctrl+F, F3 / Shift+F3)
+    keys.py          shortcut bindings and the per-editor key event filter
     langbutton.py    language menu button (shared by the viewer and the hook)
     viewer.py        preview viewer: language menu, wrap button, Ctrl+G, theme from the active style
   hook.py            finds MO2's TextEditor widgets and swaps their highlighter for ours
@@ -190,7 +195,13 @@ src/enhanced_editor/
    **Done.** Checked in MO2 2.5.2 on Main Menu Video Settings (`po3_MainMenuVideo.ini`): both tabs attach, the
    button sits in MO2's toolbar, detection reruns on Next/Previous, a pick is remembered and Auto clears it.
    Not yet checked: a light style, and saving after an edit (MO2's own save path; we never touch the text).
-4. **Shortcuts.**
+4. **Shortcuts.** **Done.** A `KeyHandler` event filter on each editor (never application-wide) takes a
+   binding's `ShortcutOverride` so window shortcuts do not steal it. Line operations are pure Python
+   (`core/editops.py`). Each edit block starts from a copy of the editor's cursor: Qt's undo restores the cursor
+   recorded at `beginEditBlock`, and a fresh cursor would send it to the top of the file (caught in MO2).
+   Checked in MO2 2.5.2: find bar below the Mod Info editor, Ctrl+G, Ctrl+/ marks the file modified and undo
+   clears it again. Qt tests (`tests/test_qt_*.py`) drive real key events offscreen against a stand-in for
+   MO2's widget tree; they need PyQt6 in the test Python (CI installs it).
 5. **SPID/KID/BOS mode.**
 6. INI Editor dialog support (if its widget allows it), polish, v1.0.0 on GitHub and Nexus.
 

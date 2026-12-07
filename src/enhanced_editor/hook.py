@@ -18,7 +18,10 @@ from PyQt6.QtWidgets import QApplication, QBoxLayout, QLineEdit, QPlainTextEdit,
 
 from .core.detect import Detection
 from .core.themes import palette_for
+from .qt.finder import Finder, ask_go_to_line
+from .qt.findbar import FindBar
 from .qt.highlighter import Highlighter
+from .qt.keys import KeyConfig, KeyHandler
 from .qt.langbutton import LanguageButton
 
 log = logging.getLogger(__name__)
@@ -43,9 +46,9 @@ def _color(value) -> QColor | None:
 
 class EditorHook(QObject):
     def __init__(self, resolve: Resolver, remember: Rememberer, theme: Callable[[], str],
-                 parent: QObject | None = None):
+                 keys: Callable[[], KeyConfig], parent: QObject | None = None):
         super().__init__(parent)
-        self.resolve, self.remember, self.theme = resolve, remember, theme
+        self.resolve, self.remember, self.theme, self.keys = resolve, remember, theme, keys
         self._installed = False
 
     def install(self) -> None:
@@ -99,13 +102,19 @@ class _Attachment(QObject):
         try:
             pal = editor.palette()
             bg = background or pal.color(QPalette.ColorRole.Base)
-            self.highlighter = Highlighter(doc, "plain", palette_for(hook.theme(), (bg.red(), bg.green(), bg.blue())))
+            palette = palette_for(hook.theme(), (bg.red(), bg.green(), bg.blue()))
+            self.highlighter = Highlighter(doc, "plain", palette)
             self.highlighter.set_base(foreground, background)
 
             self.path_edit = self._find_path_edit()
             self.button = LanguageButton()
             self.button.picked.connect(self._picked)
             self._place_button()
+
+            self.finder = Finder(editor)
+            self.finder.set_colors(QColor(palette.base["find_match"]), QColor(palette.base["find_current"]))
+            self.find_bar = self._place_find_bar()
+            self.keys = KeyHandler(editor, hook.keys(), lambda: self.highlighter.language, self._navigate)
 
             self._timer = QTimer(self)
             self._timer.setSingleShot(True)
@@ -119,6 +128,7 @@ class _Attachment(QObject):
             for h in self._theirs:  # put MO2's highlighter back
                 h.setDocument(doc)
             raise
+        log.debug(f"enhanced editor: shortcuts on, find bar: {self.find_bar is not None}")
         log.debug(f"enhanced editor: attached to an MO2 editor (path field: {self.path_edit is not None}, "
                   f"button in toolbar: {self._in_toolbar})")
 
@@ -153,6 +163,32 @@ class _Attachment(QObject):
         self.editor.installEventFilter(self)
         self._move_floating()
         self.button.show()
+
+    def _place_find_bar(self) -> FindBar | None:
+        """Below the editor, in the layout MO2 put the toolbar and the editor in."""
+        parent = self.editor.parentWidget()
+        layout = parent.layout() if parent is not None else None
+        if not isinstance(layout, QBoxLayout):
+            return None
+        index = layout.indexOf(self.editor)
+        if index < 0:
+            return None
+        bar = FindBar(self.editor, self.finder, parent)
+        bar.hide()
+        layout.insertWidget(index + 1, bar)
+        return bar
+
+    def _navigate(self, name: str) -> None:
+        if name == "go_to_line":
+            ask_go_to_line(self.editor)
+        elif self.find_bar is None:
+            return
+        elif name == "find":
+            self.find_bar.open_bar()
+        elif name == "find_next":
+            self.find_bar.step()
+        elif name == "find_previous":
+            self.find_bar.step(backward=True)
 
     def _move_floating(self) -> None:
         vp = self.editor.viewport().geometry()

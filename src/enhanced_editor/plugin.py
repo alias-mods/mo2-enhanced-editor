@@ -14,6 +14,7 @@ from .core.detect import DEFAULT_RULES_TEXT, Detection, detect, parse_rules
 from .core.store import ChoiceStore, file_key
 from .core.textio import decode_bytes, read_text
 from .hook import EditorHook
+from .qt.keys import ACTIONS, KeyConfig
 from .qt.viewer import Viewer
 from .version import VERSION
 
@@ -64,6 +65,13 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
                                  DEFAULT_RULES_TEXT),
             mobase.PluginSetting("highlight_mo2_editors", "Also highlight MO2's own text editors (Mod Info "
                                  "dialog: Text Files and INI Files tabs). Takes effect after a restart.", True),
+            mobase.PluginSetting("indent", "Indent with: auto (what the file already uses), tab, 2 or 4 (spaces).",
+                                 "auto"),
+            mobase.PluginSetting("auto_indent", "Enter keeps the current line's indentation.", True),
+            mobase.PluginSetting("smart_home", "Home goes to the first non-blank character, then to column 0.",
+                                 True),
+            *(mobase.PluginSetting(f"key_{name}", f"Shortcut: {label}. Empty turns it off.", default)
+              for name, (default, label) in ACTIONS.items()),
             mobase.PluginSetting("offer_preview_base_setup", "On startup, offer to let this plugin preview the "
                                  "text files Preview Base would otherwise take.", True),
         ]
@@ -132,7 +140,10 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
 
         return Viewer(text, detection, auto, theme=self._theme(),
                       wrap=bool(self._setting("wrap_lines")), note=note,
-                      on_language=lambda language: self._remember(path, language))
+                      on_language=lambda language: self._remember(path, language), keys=self._keys())
+
+    def _keys(self) -> KeyConfig:
+        return KeyConfig.from_settings(self._setting)
 
     def _theme(self) -> str:
         return str(self._setting("theme") or "auto")
@@ -142,7 +153,7 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
     def _on_ui_ready(self, main_window) -> None:
         try:
             if self._setting("highlight_mo2_editors"):
-                self._hook = EditorHook(self._resolve, self._remember, self._theme, parent=main_window)
+                self._hook = EditorHook(self._resolve, self._remember, self._theme, self._keys, parent=main_window)
                 self._hook.install()
         except Exception:
             log.exception("enhanced editor: could not hook MO2's editors")

@@ -13,8 +13,21 @@ file preview window, and the INI Editor.
   extension.
 - **Language selector** in the editor's top-right corner, for when detection guesses wrong. Remembered per file.
 - **Line-number gutter** and an optional **line wrap** (off by default).
-- **Shortcuts:** indent/outdent with Tab, toggle comments with Ctrl+/, move/duplicate/delete lines, find
-  (Ctrl+F), go to line (Ctrl+G). All rebindable.
+- **Shortcuts** (rebind or turn off any of them in Settings → Plugins → Enhanced Editor):
+
+  | Keys | Action |
+  |---|---|
+  | Tab / Shift+Tab | Indent / outdent the line or the selected lines |
+  | Ctrl+/ | Comment or uncomment (`;` in INI, `#` in TOML) |
+  | Ctrl+D | Duplicate the line or the selection |
+  | Alt+Up / Alt+Down | Move the line or the selected lines |
+  | Ctrl+Shift+K | Delete the line |
+  | Enter / Home | Keep the indentation / jump to the first non-blank character |
+  | Ctrl+F, F3, Shift+F3 | Find bar, next and previous match |
+  | Ctrl+G | Go to line |
+
+  Every edit is one undo step. On layouts where Ctrl+/ needs Shift (QWERTZ, for example), Ctrl+Shift+7
+  works too, or pick another key.
 - **Light and dark** palettes, matched to your MO2 style automatically.
 
 It never changes a file on its own: highlighting is display-only, and MO2 still does the saving.
@@ -39,7 +52,8 @@ It never changes a file on its own: highlighting is display-only, and MO2 still 
 # link the source folder into an MO2 install for testing (MO2 must be closed; restart it afterwards)
 .\tools\dev_link.ps1 -MO2 "D:\path\to\Mod Organizer"
 
-# run the unit tests (plain Python 3.12, no MO2 needed)
+# run the unit tests (plain Python 3.12, no MO2 needed). The Qt tests (shortcuts, find, the editor hook)
+# are skipped unless PyQt6 is installed in that Python: pip install PyQt6 (test-only, the plugin uses MO2's)
 py -m unittest discover -s tests
 
 # build the release zip into dist/

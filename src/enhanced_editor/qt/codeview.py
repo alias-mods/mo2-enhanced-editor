@@ -1,13 +1,12 @@
-"""A QPlainTextEdit with a line-number gutter, current-line highlight, find highlights and a wrap switch."""
+"""A QPlainTextEdit with a line-number gutter, current-line highlight, find highlights (Finder) and a wrap switch."""
 from __future__ import annotations
 
 from PyQt6.QtCore import QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPaintEvent, QTextCursor, QTextDocument, QTextFormat
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPaintEvent, QTextFormat
 from PyQt6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
 
 from ..core.themes import Palette
-
-MAX_FIND_HIGHLIGHTS = 5000
+from .finder import Finder, go_to_line
 
 
 def blend(a: QColor, b: QColor, amount: float) -> QColor:
@@ -33,13 +32,10 @@ class CodeView(QPlainTextEdit):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._gutter = _Gutter(self)
-        self._find: list[QTextEdit.ExtraSelection] = []
         self._gutter_bg = QColor("#1E1E1E")
         self._gutter_fg = QColor("#858585")
         self._gutter_active = QColor("#C6C6C6")
         self._current_line = QColor("#2A2D2E")
-        self._find_match = QColor("#623315")
-        self._find_current = QColor("#8A5A12")
 
         font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         font.setStyleHint(QFont.StyleHint.Monospace)
@@ -49,6 +45,7 @@ class CodeView(QPlainTextEdit):
 
         self.blockCountChanged.connect(self._update_margins)
         self.updateRequest.connect(self._on_update_request)
+        self.finder = Finder(self, track_cursor=False)  # _refresh_selections calls finder.apply()
         self.cursorPositionChanged.connect(self._refresh_selections)
         self._update_margins()
 
@@ -61,8 +58,8 @@ class CodeView(QPlainTextEdit):
         self._gutter_fg = QColor(palette.base["gutter_foreground"])
         self._gutter_active = foreground
         self._current_line = blend(background, foreground, 0.07)
-        self._find_match = QColor(palette.base["find_match"])
-        self._find_current = QColor(palette.base["find_current"])
+        self.finder.match_color = QColor(palette.base["find_match"])
+        self.finder.current_color = QColor(palette.base["find_current"])
         self._refresh_selections()
         self._gutter.update()
 
@@ -129,69 +126,9 @@ class CodeView(QPlainTextEdit):
         line.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
         line.cursor = self.textCursor()
         line.cursor.clearSelection()
-        current = self.textCursor()
-        for sel in self._find:
-            same = sel.cursor.selectionStart() == current.selectionStart() and \
-                sel.cursor.selectionEnd() == current.selectionEnd()
-            sel.format.setBackground(self._find_current if same else self._find_match)
-        self.setExtraSelections([line] + self._find)
+        self.setExtraSelections([line])
+        self.finder.apply()  # adds the find matches after the current line
         self._gutter.update()
 
-    # ------------------------------------------------------------------ find
-
-    @staticmethod
-    def _flags(case_sensitive: bool, backward: bool = False) -> QTextDocument.FindFlag:
-        flags = QTextDocument.FindFlag(0)
-        if case_sensitive:
-            flags |= QTextDocument.FindFlag.FindCaseSensitively
-        if backward:
-            flags |= QTextDocument.FindFlag.FindBackward
-        return flags
-
-    def highlight_all(self, text: str, case_sensitive: bool) -> int:
-        """Marks every match (up to MAX_FIND_HIGHLIGHTS); returns how many were found."""
-        self._find = []
-        if text:
-            doc, cursor, flags = self.document(), QTextCursor(self.document()), self._flags(case_sensitive)
-            while len(self._find) < MAX_FIND_HIGHLIGHTS:
-                cursor = doc.find(text, cursor, flags)
-                if cursor.isNull():
-                    break
-                sel = QTextEdit.ExtraSelection()
-                sel.cursor = QTextCursor(cursor)
-                self._find.append(sel)
-        self._refresh_selections()
-        return len(self._find)
-
-    def find_step(self, text: str, case_sensitive: bool, backward: bool = False) -> bool:
-        """Selects the next (or previous) match, wrapping around the document."""
-        if not text:
-            return False
-        doc, flags = self.document(), self._flags(case_sensitive, backward)
-        found = doc.find(text, self.textCursor(), flags)
-        if found.isNull():
-            start = QTextCursor(doc)
-            start.movePosition(QTextCursor.MoveOperation.End if backward else QTextCursor.MoveOperation.Start)
-            found = doc.find(text, start, flags)
-        if found.isNull():
-            return False
-        self.setTextCursor(found)
-        self.centerCursor()
-        return True
-
-    def match_index(self) -> int:
-        """1-based index of the selected match among the highlighted ones, 0 if none."""
-        current = self.textCursor()
-        for i, sel in enumerate(self._find, 1):
-            if sel.cursor.selectionStart() == current.selectionStart():
-                return i
-        return 0
-
-    def clear_find(self) -> None:
-        self._find = []
-        self._refresh_selections()
-
     def go_to_line(self, line: int) -> None:
-        block = self.document().findBlockByNumber(max(0, min(line - 1, self.blockCount() - 1)))
-        self.setTextCursor(QTextCursor(block))
-        self.centerCursor()
+        go_to_line(self, line)
