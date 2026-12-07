@@ -15,5 +15,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   duplicates, Alt+Up / Alt+Down move lines, Ctrl+Shift+K deletes, Enter keeps the indentation, Home goes to
   the first non-blank character. Find bar (Ctrl+F, F3) and go to line (Ctrl+G) there too. Every binding can be
   changed or turned off in the plugin settings, the preview window's included.
+- SPID / KID / BOS mode: understands each format's fields (KID item types, traits, filter operators,
+  `NONE`), BOS `[Forms|filters]` sections and properties like `PosA(...)`, plugin names with spaces or
+  brackets. Flags `~~` typos and lines the frameworks would skip.
 - First start: offers to hand those extensions over from Preview Base.
 - Settings: theme, default wrap, highlight size limit, filename rules.

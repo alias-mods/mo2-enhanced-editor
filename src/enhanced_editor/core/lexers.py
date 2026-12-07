@@ -265,72 +265,164 @@ def lex_ini(line: str, state: int = 0) -> tuple[list[Span], int]:
 
 
 # ---------------------------------------------------------------------------------- SPID / KID / BOS
-# Distribution INIs: Type = Form|StringFilters|FormFilters|Level|Traits|Count|Chance, forms as EditorID or
-# 0xFormID~Plugin.esp. BOS swap lines have no key: 0x123~A.esp|0x456~B.esp. Comments start with ;.
+# One mode for three formats, told apart per line:
+#   SPID  Type = Form|StringFilters|FormFilters|Level|Traits|Count|Chance    (_DISTR.ini)
+#   KID   Keyword = Form|ItemType|Filters|Traits|Chance                       (_KID.ini)
+#   BOS   [Forms] / [References] / [Transforms], optionally [Forms|filters], then
+#         Original|Swap,Swap|properties|chance                                (_SWAP.ini)
+# Forms are 0xID~Plugin.esp or EditorIDs. Filters use , (or) + (and) - (not) * (partial match), NONE means
+# empty. Traits are letters or codes (F, -U, E, OneHandSword, GEM(1)). BOS properties are calls: PosA(1, 2, 3).
 
-_S_TOKEN = re.compile(
-    r"(?P<comment>;.*)"
+KID_TYPES = frozenset(t.lower() for t in (
+    "Weapon", "Armor", "Ammo", "Magic Effect", "Potion", "Scroll", "Location", "Ingredient", "Book", "Misc Item",
+    "Key", "Soul Gem", "Spell", "Activator", "Flora", "Furniture", "Race", "Talking Activator", "Enchantment",
+    "Light", "Static", "Moveable Static", "Tree", "Container", "Door", "Shout", "Word of Power", "Projectile"))
+
+_S_SECTION = re.compile(r"\s*(\[)\s*([^\]|;]*?)\s*(?:(\|)([^\]]*))?(\])")
+_S_KEY = re.compile(r"\s*([A-Za-z][\w ]*?)\s*(=)")
+_S_PLUGIN_EXT = re.compile(r"\.(?:esp|esm|esl)\s*$", re.IGNORECASE)
+_S_ITEM = re.compile(
+    r"(?P<ws>\s+)"
     r"|(?P<formid>0[xX][0-9A-Fa-f]+)"
+    r"|(?P<tildes>~~+)"                                   # a typo SPID rejects: flag it
     r"|(?P<tilde>~)"
-    r"|(?P<pipe>\|)"
-    r"|(?P<punct>[,/=()])"
-    r"|(?P<number>(?<![\w.])\d+(?:\.\d+)?(?![\w.]))"
-    r"|(?P<word>[^\s|,/~;=()]+)"
-    r"|(?P<ws>\s+)")
-_S_PLUGIN = re.compile(r"[^|,~;=()]+?\.(?:esp|esm|esl)(?![\w])", re.IGNORECASE)
-_S_FILTER_PREFIX = re.compile(r"[-*+!]+(?=\S)")
+    r"|(?P<call>[A-Za-z_]\w*)(?=\s*\()"                   # BOS properties: PosA( ... ), chanceR( ... )
+    r"|(?P<number>[+-]?(?:\d+\.?\d*|\.\d+)(?![\w.]))"
+    r"|(?P<punct>[,+\-*/()!])"
+    r"|(?P<word>[^\s|,+~;()/]+)")
 
 
-def _spid_fields(spans: list[Span], line: str, pos: int) -> None:
-    n = len(line)
-    field_start = True  # at the start of a field: a plugin name may stand alone here
-    while pos < n:
-        if field_start and (m := _S_FILTER_PREFIX.match(line, pos)):
-            spans.append(Span(pos, m.end() - pos, "punctuation"))
-            pos = m.end()
-        if field_start and (m := _S_PLUGIN.match(line, pos)) and not line[pos].isspace() \
+def _s_plugin_end(line: str, pos: int, end: int) -> int:
+    """If line[pos:end] starts a plugin name (up to the next , + | or ;), returns where it ends, else -1.
+    Plugin names may hold spaces, brackets and apostrophes: '(SmolSaltLemon) Desert Trader.esp'."""
+    stop = pos
+    while stop < end and line[stop] not in ",+|;":
+        stop += 1
+    text = line[pos:stop]
+    m = _S_PLUGIN_EXT.search(text)
+    return pos + m.start() + 4 if m else -1
+
+
+def _s_field(spans: list[Span], line: str, pos: int, end: int, role: str) -> None:
+    """Tokens of one |-separated field. role: 'kid_type', 'traits' or 'generic'."""
+    text = line[pos:end]
+    stripped = text.strip()
+    if not stripped:
+        return
+    lead = pos + len(text) - len(text.lstrip())
+    if stripped == "NONE":
+        spans.append(Span(lead, 4, "constant"))
+        return
+    if role == "kid_type":
+        spans.append(Span(lead, len(stripped), "string"))
+        return
+    item_start = True  # a plugin name can stand alone at the start of an item (or right after ~)
+    while pos < end:
+        if item_start and not line[pos].isspace() and line[pos] not in "-*+!" \
                 and not line.startswith(("0x", "0X"), pos):
-            spans.append(Span(pos, m.end() - pos, "plugin"))
-            pos, field_start = m.end(), False
+            stop = _s_plugin_end(line, pos, end)
+            if stop > 0:
+                spans.append(Span(pos, stop - pos, "plugin"))
+                pos, item_start = stop, False
+                continue
+        m = _S_ITEM.match(line, pos, end)
+        if m is None:  # a stray character such as ;
+            pos += 1
             continue
-        m = _S_TOKEN.match(line, pos)
-        kind, text = m.lastgroup, m.group()
-        if kind == "comment":
-            spans.append(Span(pos, len(text), "comment"))
-            return
+        kind, value = m.lastgroup, m.group()
         if kind == "formid":
-            spans.append(Span(pos, len(text), "formid"))
-        elif kind in ("tilde", "pipe", "punct"):
-            spans.append(Span(pos, len(text), "punctuation"))
+            spans.append(Span(pos, len(value), "formid"))
+        elif kind == "tildes":
+            spans.append(Span(pos, len(value), "error"))
+        elif kind in ("tilde", "punct"):
+            spans.append(Span(pos, len(value), "punctuation"))
+        elif kind == "call":  # GEM(1) in a traits field is a trait; PosA(...) elsewhere is a BOS property
+            spans.append(Span(pos, len(value), "constant" if role == "traits" else "key"))
         elif kind == "number":
-            spans.append(Span(pos, len(text), "number"))
-        elif kind == "word" and text == "NONE":
-            spans.append(Span(pos, len(text), "constant"))
+            spans.append(Span(pos, len(value), "number"))
+        elif kind == "word":
+            if value == "NONE":
+                spans.append(Span(pos, len(value), "constant"))
+            elif role == "traits":
+                spans.append(Span(pos, len(value), "constant"))
         if kind != "ws":
-            field_start = kind in ("tilde", "pipe", "punct")
+            item_start = kind in ("tilde", "tildes") or (kind == "punct" and value in ",+-*!")
         pos = m.end()
+
+
+def _s_split(line: str, pos: int) -> tuple[list[tuple[int, int]], int]:
+    """(start, end) of each |-separated field from pos, and where a ; comment starts (len(line) if none).
+    A ; only starts a comment at the start of the value or after whitespace, so 'a;b' stays data."""
+    fields, start, i, n = [], pos, pos, len(line)
+    while i < n:
+        c = line[i]
+        if c == "|":
+            fields.append((start, i))
+            start = i + 1
+        elif c == ";" and (i == pos or line[i - 1].isspace()):
+            break
+        i += 1
+    fields.append((start, i))
+    return fields, i
+
+
+def _s_fields(spans: list[Span], line: str, pos: int, roles: dict[int, str]) -> None:
+    fields, comment = _s_split(line, pos)
+    for index, (start, end) in enumerate(fields):
+        if index:
+            spans.append(Span(start - 1, 1, "punctuation"))
+        _s_field(spans, line, start, end, roles.get(index, "generic"))
+    if comment < len(line):
+        spans.append(Span(comment, len(line) - comment, "comment"))
 
 
 def lex_spid(line: str, state: int = 0) -> tuple[list[Span], int]:
     spans: list[Span] = []
+    if line.startswith("﻿"):  # a BOM the editor kept
+        line = " " + line[1:]
     if not line.strip():
         return spans, 0
     if m := _I_COMMENT.match(line):
         start = m.end() - 1
         return [Span(start, len(line) - start, "comment")], 0
-    if (m := _I_SECTION.match(line)) and "|" not in line:
-        spans.append(Span(m.start(2), 1, "punctuation"))
-        spans.append(Span(m.start(3), len(m.group(3)), "section"))
-        spans.append(Span(m.start(4), 1, "punctuation"))
-        if m.group(6)[:1] in (";", "#"):
-            spans.append(Span(m.start(6), len(m.group(6)), "comment"))
+    if m := _S_SECTION.match(line):  # [Forms] or [Forms|filters]
+        spans.append(Span(m.start(1), 1, "punctuation"))
+        if m.group(2):
+            spans.append(Span(m.start(2), len(m.group(2)), "section"))
+        if m.group(3):
+            spans.append(Span(m.start(3), 1, "punctuation"))
+            _s_field(spans, line, m.start(4), m.end(4), "generic")
+        spans.append(Span(m.start(5), 1, "punctuation"))
+        rest = line[m.end():]
+        if rest.strip().startswith((";", "#")):
+            start = m.end() + len(rest) - len(rest.lstrip())
+            spans.append(Span(start, len(line) - start, "comment"))
         return spans, 0
-    if (m := _I_KV.match(line)) and not line.lstrip().startswith(("0x", "0X")):
+    if (m := _S_KEY.match(line)) and "|" not in line[:m.start(2)]:
         spans.append(Span(m.start(1), len(m.group(1)), "key"))
         spans.append(Span(m.start(2), 1, "punctuation"))
-        _spid_fields(spans, line, m.end())
-    else:
-        _spid_fields(spans, line, 0)
+        fields, _ = _s_split(line, m.end())
+        second = line[fields[1][0]:fields[1][1]].strip().lower() if len(fields) > 1 else ""
+        if m.group(1).lower() == "keyword" and second in KID_TYPES:
+            roles = {1: "kid_type", 3: "traits"}            # KID
+        elif m.group(1).lower() == "exclusivegroup":
+            roles = {}                                     # SPID: ExclusiveGroup = Name|Form,Form
+        else:
+            roles = {4: "traits"}                          # SPID
+        _s_fields(spans, line, m.end(), roles)
+        return spans, 0
+    fields, comment = _s_split(line, 0)
+    if len(fields) == 1:
+        # neither a comment, a section, Type = ... nor a|b: SPID, KID and BOS all skip it. Usually a note that
+        # lost its ; or a BOS entry without its swap.
+        body = line[:comment].rstrip()
+        lead = len(body) - len(body.lstrip())
+        divider = not any(c.isalnum() for c in body)  # ----- or ===== lines: decoration, read as a comment
+        spans.append(Span(lead, len(body) - lead, "comment" if divider else "warning"))
+        if comment < len(line):
+            spans.append(Span(comment, len(line) - comment, "comment"))
+        return spans, 0
+    _s_fields(spans, line, 0, {})                         # BOS: Original|Swaps|properties|chance
     return spans, 0
 
 

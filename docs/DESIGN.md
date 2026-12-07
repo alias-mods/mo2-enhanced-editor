@@ -3,7 +3,7 @@
 Syntax highlighting and light IDE comforts for the text views inside Mod Organizer 2: the Mod Info dialog's
 text and INI tabs, the file preview window, and the INI Editor plugin's dialog.
 
-Status: milestones 1 to 4 done, in development. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
+Status: milestones 1 to 5 done, in development. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
 
 ## Constraints
 
@@ -202,7 +202,15 @@ src/enhanced_editor/
    Checked in MO2 2.5.2: find bar below the Mod Info editor, Ctrl+G, Ctrl+/ marks the file modified and undo
    clears it again. Qt tests (`tests/test_qt_*.py`) drive real key events offscreen against a stand-in for
    MO2's widget tree; they need PyQt6 in the test Python (CI installs it).
-5. **SPID/KID/BOS mode.**
+5. **SPID/KID/BOS mode.** **Done.** One mode, the format told apart per line: `Type = ...` is SPID unless
+   it is `Keyword = Form|<KID item type>|...` (KID); lines without `=` are BOS. Field roles: the KID item
+   type (`Misc Item`) shows as a string, trait fields (SPID 5th, KID 4th: `F/-U`, `GEM(1)`) as constants,
+   filters as plain text with `, + - *` as operators, `NONE` as a constant, BOS properties (`PosA(...)`,
+   `chanceR(...)`) as keys. `[Forms|filters]` sections. Plugin names may hold spaces, brackets, `'` and `&`.
+   `~~` is an error; a line that is none of comment, section, `Type = ...` or `a|b` is a warning (the INI
+   parser skips it), unless it has no letters or digits (a `-----` divider, shown as a comment).
+   Checked on a real mod list: 228 files (98 SPID, 56 KID, 74 BOS), 38,407 lines, about 45 us per line,
+   1 error (a real `~~` typo) and 6 warnings (a description missing its `;`, BOS entries without a swap).
 6. INI Editor dialog support (if its widget allows it), polish, v1.0.0 on GitHub and Nexus.
 
 ## Release

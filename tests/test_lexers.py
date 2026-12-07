@@ -178,6 +178,73 @@ class SpidTest(unittest.TestCase):
         self.assertEqual([s for s, tok in t if tok == "plugin"], ["Skyrim.esm", "MyTrees.esp"])
         self.assertNotIn("key", [tok for _, tok in t])
 
+    def test_spid_traits_and_levels(self):
+        t, _ = toks(lex_spid, "Perk = 0x1~A.esp|ActorTypeNPC|NONE|14(50/50)|F/-U|NONE|100")
+        self.assertEqual([s for s, tok in t if tok == "constant"], ["NONE", "F", "U", "NONE"])
+        self.assertEqual([s for s, tok in t if tok == "number"], ["14", "50", "50", "100"])
+        self.assertNotIn(("ActorTypeNPC", "constant"), t)  # filters are plain text, traits are not
+
+    def test_filter_operators(self):
+        t, _ = toks(lex_spid, "Outfit = 0xDAB7B~Skyrim.esm|NONE|JobJarlFaction+Erikur,-Bow,*Archer")
+        self.assertEqual([s for s, tok in t if tok == "punctuation" and s in "+-*,"], ["+", ",", "-", ",", "*"])
+
+    def test_plugin_names_with_brackets_apostrophes_and_ampersands(self):
+        for plugin in ("(SmolSaltLemon) Desert Trader.esp", "JK's Blue Palace.esp",
+                       "Complete Alchemy & Cooking Overhaul.esp", "C.O.C.K.S.Enhanced.esp"):
+            t, _ = toks(lex_spid, f"Outfit = 0x86a~{plugin}||0x13baa~Skyrim.esm||||100")
+            self.assertEqual([s for s, tok in t if tok == "plugin"], [plugin, "Skyrim.esm"], plugin)
+
+    def test_kid_line(self):
+        t, _ = toks(lex_spid, "Keyword = COCK_KYWD_Food_Fish|Misc Item|0x064B3B~Skyrim.esm|F|50")
+        self.assertIn(("Misc Item", "string"), t)
+        self.assertIn(("F", "constant"), t)
+        self.assertIn(("50", "number"), t)
+        t, _ = toks(lex_spid, "Keyword = OCF_SlgmGemPetty|Soul Gem|NONE|GEM(1)")
+        self.assertIn(("Soul Gem", "string"), t)
+        self.assertIn(("GEM", "constant"), t)
+        self.assertIn(("1", "number"), t)
+
+    def test_spid_keyword_is_not_kid(self):
+        t, _ = toks(lex_spid, "Keyword = ActorTypeFireDragon|DCOSpectralFire,EncDragon02Fire|NONE")
+        self.assertNotIn("string", [tok for _, tok in t])
+
+    def test_double_tilde_is_an_error(self):
+        t, _ = toks(lex_spid, "Keyword = 0x1E719~Skyrim.esm|Ammo|0x80B~~Prvti_ElvenSteel.esp")
+        self.assertIn(("~~", "error"), t)
+        self.assertIn(("Prvti_ElvenSteel.esp", "plugin"), t)
+
+    def test_bos_section_with_filters(self):
+        t, _ = toks(lex_spid, "   [Forms|LocTypeDungeon,-0x0001EE62~Skyrim.esm]   ")
+        self.assertEqual(t[:3], [("[", "punctuation"), ("Forms", "section"), ("|", "punctuation")])
+        self.assertIn(("-", "punctuation"), t)
+        self.assertIn(("0x0001EE62", "formid"), t)
+        self.assertIn(("Skyrim.esm", "plugin"), t)
+        self.assertEqual(t[-1], ("]", "punctuation"))
+
+    def test_bos_properties(self):
+        t, _ = toks(lex_spid, "0xB30~JK's Blue Palace.esp|PosA(-2199.5056,1551.3583,-30000.0),RotA(0.0,0.0,0.0),"
+                              "flags(0x00000800)")
+        self.assertEqual([s for s, tok in t if tok == "key"], ["PosA", "RotA", "flags"])
+        self.assertIn(("-2199.5056", "number"), t)
+        self.assertIn(("0x00000800", "formid"), t)
+        t, _ = toks(lex_spid, "0x0105390~Skyrim.esm|CraftingTanningRackMarker03C|NONE|chanceR(45.0)")
+        self.assertEqual([s for s, tok in t if tok in ("key", "number", "constant")],
+                         ["NONE", "chanceR", "45.0"])
+
+    def test_lines_no_format_accepts_are_flagged(self):
+        # both seen in real mods: a description that lost its ; and a BOS entry without a swap
+        self.assertEqual(toks(lex_spid, "Dragonhide Light HOOD NOBUCKLER to CULTISTS ALL")[0],
+                         [("Dragonhide Light HOOD NOBUCKLER to CULTISTS ALL", "warning")])
+        self.assertEqual(toks(lex_spid, "  NPCOBedrollGroundR ; note")[0],
+                         [("NPCOBedrollGroundR", "warning"), ("; note", "comment")])
+        self.assertEqual(toks(lex_spid, "-----------")[0], [("-----------", "comment")])  # a divider
+
+    def test_semicolon_inside_a_value_is_not_a_comment(self):
+        t, _ = toks(lex_spid, "Spell = 0x1~A.esp|ActorTypeNPC,-PlayerKeyword;===Distri")
+        self.assertNotIn("comment", [tok for _, tok in t])
+        t, _ = toks(lex_spid, "Spell = 0x1~A.esp|ActorTypeNPC ;note")
+        self.assertEqual(t[-1], (";note", "comment"))
+
     def test_samples_cover_every_line(self):
         for text in (SPID, BOS):
             for line, spans in zip(text.split("\n"), lex_text(text, "spid")):
