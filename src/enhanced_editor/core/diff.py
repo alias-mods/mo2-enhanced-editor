@@ -102,3 +102,33 @@ def split_lines(text: str) -> list[str]:
     if len(lines) > 1 and lines[-1] == "":
         lines.pop()
     return lines
+
+
+def block_end(rows: list[Row], start: int) -> int:
+    """End (exclusive) of the run of differences starting at `start`."""
+    end = start
+    while end < len(rows) and rows[end].kind != EQUAL:
+        end += 1
+    return end
+
+
+def block_at(rows: list[Row], row: int) -> tuple[int, int] | None:
+    """(start, end) of the run of differences that holds `row`, or None on an equal row."""
+    if not 0 <= row < len(rows) or rows[row].kind == EQUAL:
+        return None
+    start = row
+    while start > 0 and rows[start - 1].kind != EQUAL:
+        start -= 1
+    return start, block_end(rows, start)
+
+
+def take_block(rows: list[Row], start: int, end: int, a: list[str], b: list[str], into: str) -> list[str]:
+    """The new lines of one side after copying the other side's version of rows start..end over it.
+    `into` is "left" (a gets b's lines) or "right" (b gets a's lines)."""
+    a_at = sum(1 for r in rows[:start] if r.left is not None)
+    a_n = sum(1 for r in rows[start:end] if r.left is not None)
+    b_at = sum(1 for r in rows[:start] if r.right is not None)
+    b_n = sum(1 for r in rows[start:end] if r.right is not None)
+    if into == "left":
+        return a[:a_at] + b[b_at:b_at + b_n] + a[a_at + a_n:]
+    return b[:b_at] + a[a_at:a_at + a_n] + b[b_at + b_n:]

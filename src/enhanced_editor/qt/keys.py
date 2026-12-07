@@ -33,7 +33,11 @@ NAV_ACTIONS: dict[str, tuple[str, str]] = {
     "find_previous": ("Shift+F3", "Previous match"),
     "go_to_line": ("Ctrl+G", "Go to line"),
 }
-ACTIONS = {**EDIT_ACTIONS, **NAV_ACTIONS}
+# used by our own windows (editor, compare), never in MO2's editors, which have their own save
+FILE_ACTIONS: dict[str, tuple[str, str]] = {
+    "save": ("Ctrl+S", "Save (Enhanced Editor's edit and compare windows)"),
+}
+ACTIONS = {**EDIT_ACTIONS, **NAV_ACTIONS, **FILE_ACTIONS}
 
 
 
@@ -113,7 +117,7 @@ class KeyHandler(QObject):
         super().__init__(editor)
         self.editor, self.config, self.language, self.navigate = editor, config, language, navigate
         self._by_keys = {seq.toString(QKeySequence.SequenceFormat.PortableText): name
-                         for name, seq in config.bindings.items()}
+                         for name, seq in config.bindings.items() if name in EDIT_ACTIONS or name in NAV_ACTIONS}
         editor.installEventFilter(self)
 
     # ------------------------------------------------------------------ dispatch
