@@ -36,6 +36,8 @@ class CodeView(QPlainTextEdit):
         self._gutter_fg = QColor("#858585")
         self._gutter_active = QColor("#C6C6C6")
         self._current_line = QColor("#2A2D2E")
+        self._number_map: list[int | None] | None = None  # compare window: real line numbers, None for fillers
+        self._marks: list[QTextEdit.ExtraSelection] = []  # compare window: diff tints, under the find matches
 
         font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         font.setStyleHint(QFont.StyleHint.Monospace)
@@ -71,8 +73,27 @@ class CodeView(QPlainTextEdit):
 
     # ------------------------------------------------------------------ gutter
 
+    def set_number_map(self, numbers: list[int | None] | None) -> None:
+        """Gutter numbers per block (0-based line numbers, None for no number). None: number the blocks."""
+        self._number_map = numbers
+        self._update_margins()
+        self._gutter.update()
+
+    def set_marks(self, marks: list[QTextEdit.ExtraSelection]) -> None:
+        self._marks = marks
+        self._refresh_selections()
+
+    def _number(self, block_number: int) -> int | None:
+        if self._number_map is None:
+            return block_number
+        return self._number_map[block_number] if block_number < len(self._number_map) else None
+
     def gutter_width(self) -> int:
-        digits = max(2, len(str(max(1, self.blockCount()))))
+        if self._number_map is not None:
+            highest = max((n for n in self._number_map if n is not None), default=0) + 1
+        else:
+            highest = self.blockCount()
+        digits = max(2, len(str(max(1, highest))))
         return 14 + self.fontMetrics().horizontalAdvance("9") * digits
 
     def _update_margins(self, *_):
@@ -110,7 +131,9 @@ class CodeView(QPlainTextEdit):
                     painter.setFont(bold if is_current else normal)
                     painter.setPen(self._gutter_active if is_current else self._gutter_fg)
                     # one number per real line, drawn at its first row when wrapped
-                    painter.drawText(0, top, width, height, Qt.AlignmentFlag.AlignRight, str(number + 1))
+                    shown = self._number(number)
+                    if shown is not None:
+                        painter.drawText(0, top, width, height, Qt.AlignmentFlag.AlignRight, str(shown + 1))
                 block = block.next()
                 top = bottom
                 bottom = top + round(self.blockBoundingRect(block).height())
@@ -126,7 +149,7 @@ class CodeView(QPlainTextEdit):
         line.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
         line.cursor = self.textCursor()
         line.cursor.clearSelection()
-        self.setExtraSelections([line])
+        self.setExtraSelections([line] + self._marks)  # diff tints win over the current-line tint
         self.finder.apply()  # adds the find matches after the current line
         self._gutter.update()
 

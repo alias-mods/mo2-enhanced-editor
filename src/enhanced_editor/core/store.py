@@ -38,6 +38,22 @@ def file_key(path: str, roots: Iterable[tuple[str, bool]] = ()) -> str:
     return p.lstrip("/")
 
 
+def data_relative(path: str, roots: Iterable[tuple[str, bool]] = ()) -> str | None:
+    """Like file_key, but keeps the case and uses backslashes, as MO2's getFileOrigins wants: the path inside the
+    virtual Data folder. None when `path` is under none of the roots."""
+    original = path.replace("\\", "/")
+    p = _norm(path)
+    for root, strip_mod in roots:
+        r = _norm(root)
+        if r and p.startswith(r + "/"):
+            rest = original[len(r) + 1:]
+            if strip_mod:
+                _, _, rest = rest.partition("/")
+            if rest:
+                return rest.replace("/", "\\")
+    return None
+
+
 class ChoiceStore:
     """A small JSON file: {"version": 1, "files": {key: language}}. Unreadable files start empty."""
 

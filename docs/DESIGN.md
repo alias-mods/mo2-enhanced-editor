@@ -3,7 +3,7 @@
 Syntax highlighting and light IDE comforts for the text views inside Mod Organizer 2: the Mod Info dialog's
 text and INI tabs, the file preview window, and the INI Editor plugin's dialog.
 
-Status: milestones 1 to 5 done, in development. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
+Status: milestones 1 to 5.5 done, in development. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
 
 ## Constraints
 
@@ -167,6 +167,7 @@ src/enhanced_editor/
     themes.py        palettes as plain data, contrast maths, light/dark pick
     store.py         per-file choices (JSON in MO2's plugin data folder), file keys inside mods
     textio.py        bytes to text (BOMs, UTF-8, Windows-1252), size limit
+    diff.py          aligned line diff with character spans, change summary
   qt/                PyQt6 widgets, no mobase
     highlighter.py   QSyntaxHighlighter driving core.lexers
     codeview.py      QPlainTextEdit + gutter, current line, find highlights, wrap
@@ -175,6 +176,8 @@ src/enhanced_editor/
     keys.py          shortcut bindings and the per-editor key event filter
     langbutton.py    language menu button (shared by the viewer and the hook)
     viewer.py        preview viewer: language menu, wrap button, Ctrl+G, theme from the active style
+    diffview.py      compare window: two aligned panes, one per contender of a file
+    safe.py          decorator that logs and swallows exceptions in slots (they would abort MO2)
   hook.py            finds MO2's TextEditor widgets and swaps their highlighter for ours
 ```
 
@@ -211,6 +214,18 @@ src/enhanced_editor/
    parser skips it), unless it has no letters or digits (a `-----` divider, shown as a comment).
    Checked on a real mod list: 228 files (98 SPID, 56 KID, 74 BOS), 38,407 lines, about 45 us per line,
    1 error (a real `~~` typo) and 6 warnings (a description missing its `;`, BOS entries without a swap).
+5.5. **Compare contenders.** **Done.** When a previewed loose file is provided by more than one origin
+   (`getFileOrigins`: mods, `overwrite`, the game's `data`), the preview gets a **Compare (N)** button. It opens
+   a two-pane window: the previewed file on the left, the winner (or the runner-up, when the previewed file is
+   the winner) on the right, each side picked from a list of every contender. Rows are aligned with
+   `difflib` (`core/diff.py`), filler rows are hatched, changed lines get character marks, and the gutter shows
+   each file's own line numbers. ↑/↓ (Shift+F7/F7) step through the changes, a toggle ignores whitespace, ⇄
+   swaps the sides; scrolling and the cursor row are synced; the highlighter and language menu are the
+   viewer's. Read-only: it never writes. Files inside BSAs are not offered (their origins are archives).
+   Checked in MO2 2.5.2 on `SKSE\Plugins\po3_MainMenuVideo.ini` (4 origins): status, tints, fillers, swap.
+   That check caught a note row ("UTF-8 BOM") on one side only pushing that pane's rows down a line; both
+   panes now show or hide their note row together. Slots are wrapped in `qt/safe.py`: an exception in a PyQt
+   slot otherwise aborts MO2.
 6. INI Editor dialog support (if its widget allows it), polish, v1.0.0 on GitHub and Nexus.
 
 ## Release

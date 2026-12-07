@@ -15,6 +15,7 @@ from .findbar import FindBar
 from .highlighter import Highlighter
 from .keys import KeyConfig
 from .langbutton import LanguageButton
+from .safe import safe
 
 
 class Viewer(QWidget):
@@ -22,7 +23,7 @@ class Viewer(QWidget):
 
     def __init__(self, text: str, detection: Detection, auto_detection: Detection, *, theme: str = "auto",
                  wrap: bool = False, note: str = "", on_language: Callable[[str | None], None] | None = None,
-                 keys: KeyConfig | None = None,
+                 keys: KeyConfig | None = None, compare: tuple[str, Callable[[], None]] | None = None,
                  parent: QWidget | None = None):
         super().__init__(parent)
         self._theme = theme
@@ -52,11 +53,19 @@ class Viewer(QWidget):
         self.wrap_button.setChecked(wrap)
         self.wrap_button.setToolTip(self.tr("Wrap long lines"))
         self.wrap_button.toggled.connect(self.view.set_wrap)
+        # compare: (button text, what clicking it does). Shown when other mods have this file too.
+        self.compare_button = QToolButton(self)
+        self.compare_button.setVisible(compare is not None)
+        if compare is not None:
+            self.compare_button.setText(compare[0])
+            self.compare_button.setToolTip(self.tr("Compare this file with the other mods that have it"))
+            self.compare_button.clicked.connect(compare[1])
 
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         bar.addWidget(self.note)
         bar.addStretch(1)
+        bar.addWidget(self.compare_button)
         bar.addWidget(self.lang_button)
         bar.addWidget(self.wrap_button)
         layout = QVBoxLayout(self)
@@ -83,6 +92,7 @@ class Viewer(QWidget):
 
     # ------------------------------------------------------------------ language
 
+    @safe
     def _picked(self, lang: str | None) -> None:
         self._detection = Detection(lang, "manual") if lang else self._auto
         self.highlighter.set_language(self._detection.language)
@@ -92,6 +102,7 @@ class Viewer(QWidget):
 
     # ------------------------------------------------------------------ theme
 
+    @safe
     def _update_theme(self) -> None:
         """Picks the palette from the colours the active style really uses for this view."""
         self.view.ensurePolished()
@@ -117,5 +128,6 @@ class Viewer(QWidget):
 
     # ------------------------------------------------------------------ actions
 
+    @safe
     def go_to_line(self) -> None:
         ask_go_to_line(self.view, self)

@@ -11,12 +11,14 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QLabel, QMessageBox, QWidget
 
 from .core.detect import DEFAULT_RULES_TEXT, Detection, detect, parse_rules
-from .core.store import ChoiceStore, file_key
+from .core.store import ChoiceStore, data_relative, file_key
 from .core.textio import decode_bytes, read_text
 from .hook import EditorHook
+from .qt.diffview import Contender, DiffDialog
 from .qt.keys import ACTIONS, KeyConfig
 from .qt.viewer import Viewer
 from .version import VERSION
+from .qt.safe import safe
 
 log = logging.getLogger(__name__)
 
@@ -90,7 +92,7 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
     def genFilePreview(self, fileName: str, maxSize: QSize) -> QWidget:  # noqa: N802
         try:
             text, encoding, truncated = read_text(fileName)
-            return self._viewer(fileName, text, encoding, truncated)
+            return self._viewer(fileName, text, encoding, truncated, compare=True)
         except Exception as e:  # never raise into MO2
             log.exception(f"enhanced editor: preview of {fileName} failed")
             return QLabel(f"Enhanced Editor could not preview this file:\n{e}")
@@ -125,22 +127,80 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
             detection = Detection("plain", "size")
         return detection, auto
 
+    @safe
     def _remember(self, path: str, language: str | None) -> None:
         try:
             self._store.set(file_key(path, self._roots()), language)
         except OSError:
             log.exception("enhanced editor: could not save the language choice")
 
-    def _viewer(self, path: str, text: str, encoding: str, truncated: bool) -> QWidget:
+    def _origin_dir(self, origin: str) -> tuple[str, str] | None:
+        """(display name, folder) for one of getFileOrigins' names."""
+        org = self._organizer
+        mod = org.modList().getMod(origin)
+        if mod is not None:
+            return origin, mod.absolutePath()
+        if origin.lower() == "overwrite":
+            return "Overwrite", org.overwritePath()
+        if origin.lower() == "data":
+            return "Game Data folder", org.managedGame().dataDirectory().absolutePath()
+        return None
+
+    def _contenders(self, path: str) -> tuple[str, list[Contender]] | None:
+        """(path inside Data, every loose copy of it, winner first) when more than one mod has the file."""
+        relative = data_relative(path, self._roots())
+        if not relative:
+            return None
+        found = []
+        for i, origin in enumerate(self._organizer.getFileOrigins(relative)):
+            where = self._origin_dir(origin)
+            if where is None:
+                continue
+            real = os.path.join(where[1], relative)
+            if os.path.isfile(real):  # a copy inside a BSA has no loose file to compare
+                found.append(Contender(where[0], real, winner=i == 0))
+        return (relative, found) if len(found) > 1 else None
+
+    @safe
+    def _open_compare(self, path: str, text: str, relative: str, contenders: list[Contender],
+                      parent: QWidget) -> None:
         detection, auto = self._resolve(path, text)
+        norm = os.path.normcase(os.path.normpath(path))
+        shown = next((i for i, c in enumerate(contenders) if os.path.normcase(os.path.normpath(c.path)) == norm), 0)
+        # the file being previewed on the left; against the winner, or the runner-up when it is the winner
+        other = 0 if shown != 0 else 1
+        dialog = DiffDialog(relative, contenders, detection, auto, theme=self._theme(),
+                            on_language=lambda language: self._remember(path, language),
+                            left=shown, right=other, parent=parent.window())
+        dialog.resize(dialog.sizeHint())
+        dialog.show()
+
+    def _viewer(self, path: str, text: str, encoding: str, truncated: bool, compare: bool = False) -> QWidget:
+        detection, auto = self._resolve(path, text)
+        compare_with = None
+        if compare:
+            try:
+                found = self._contenders(path)
+            except Exception:
+                log.exception(f"enhanced editor: could not list the other copies of {path}")
+                found = None
+            if found:
+                relative, contenders = found
+                holder: list[QWidget] = []
+                compare_with = (f"Compare ({len(contenders)})",
+                                lambda: self._open_compare(path, text, relative, contenders, holder[0]))
 
         note = encoding if encoding != "UTF-8" else ""
         if truncated:
             note = (note + " · " if note else "") + "only the start of this file is shown"
 
-        return Viewer(text, detection, auto, theme=self._theme(),
-                      wrap=bool(self._setting("wrap_lines")), note=note,
-                      on_language=lambda language: self._remember(path, language), keys=self._keys())
+        viewer = Viewer(text, detection, auto, theme=self._theme(),
+                        wrap=bool(self._setting("wrap_lines")), note=note,
+                        on_language=lambda language: self._remember(path, language), keys=self._keys(),
+                        compare=compare_with)
+        if compare_with is not None:
+            holder.append(viewer)
+        return viewer
 
     def _keys(self) -> KeyConfig:
         return KeyConfig.from_settings(self._setting)

@@ -18,5 +18,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - SPID / KID / BOS mode: understands each format's fields (KID item types, traits, filter operators,
   `NONE`), BOS `[Forms|filters]` sections and properties like `PosA(...)`, plugin names with spaces or
   brackets. Flags `~~` typos and lines the frameworks would skip.
+- Compare: when several mods (or Overwrite, or the game folder) provide the same loose file, the preview
+  window gets a Compare button. It opens the versions side by side with aligned rows, changed characters
+  marked, F7 / Shift+F7 to step through the changes, an ignore-whitespace toggle and a swap button. Pick any
+  two contenders, e.g. the winner against a mod that was just updated.
 - First start: offers to hand those extensions over from Preview Base.
 - Settings: theme, default wrap, highlight size limit, filename rules.

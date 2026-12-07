@@ -23,6 +23,7 @@ from .qt.findbar import FindBar
 from .qt.highlighter import Highlighter
 from .qt.keys import KeyConfig, KeyHandler
 from .qt.langbutton import LanguageButton
+from .qt.safe import safe
 
 log = logging.getLogger(__name__)
 
@@ -60,9 +61,11 @@ class EditorHook(QObject):
         self._installed = True
         self.scan_all()
 
+    @safe
     def _on_focus_window(self, _window) -> None:
         QTimer.singleShot(0, self.scan_all)  # let the new window finish showing first
 
+    @safe
     def _on_focus(self, _old: QWidget | None, new: QWidget | None) -> None:
         if isinstance(new, QPlainTextEdit) and _class(new) == EDITOR_CLASS and not new.property(MARK):
             self.attach(new)
@@ -178,6 +181,7 @@ class _Attachment(QObject):
         layout.insertWidget(index + 1, bar)
         return bar
 
+    @safe
     def _navigate(self, name: str) -> None:
         if name == "go_to_line":
             ask_go_to_line(self.editor)
@@ -207,6 +211,7 @@ class _Attachment(QObject):
             return None
         return self.path_edit.text().strip() or None
 
+    @safe
     def _on_contents_change(self, pos: int, removed: int, added: int) -> None:
         # MO2 loads a file with setPlainText: the whole document is replaced. Typing never looks like that.
         if pos == 0 and added and added >= self.editor.document().characterCount() - 1:
@@ -222,6 +227,7 @@ class _Attachment(QObject):
         except Exception:
             log.exception("enhanced editor: detection failed for an MO2 editor")
 
+    @safe
     def _picked(self, language: str | None) -> None:
         path = self._path()
         if path:

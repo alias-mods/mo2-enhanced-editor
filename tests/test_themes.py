@@ -32,6 +32,15 @@ class ContrastTest(unittest.TestCase):
             self.assertGreaterEqual(contrast_ratio(p.base["gutter_foreground"], p.base["background"]), 3)
 
 
+    def test_tokens_readable_on_diff_backgrounds(self):
+        for p in (DARK, LIGHT):
+            for key in ("diff_removed", "diff_added", "diff_changed", "diff_char"):
+                for token in TOKENS:
+                    ratio = contrast_ratio(p.tokens[token].color, p.base[key])
+                    self.assertGreaterEqual(ratio, 3.0, f"{p.name} {token} on {key}: {ratio:.2f}")
+                self.assertGreaterEqual(contrast_ratio(p.base["foreground"], p.base[key]), 7, f"{p.name} {key}")
+
+
 class PickTest(unittest.TestCase):
     def test_is_dark(self):
         self.assertTrue(is_dark("#1E1E1E"))

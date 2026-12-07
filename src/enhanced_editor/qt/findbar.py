@@ -5,6 +5,7 @@ from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QToolButton, QWidget
 
 from .finder import MAX_FIND_HIGHLIGHTS, Finder
+from .safe import safe
 
 
 class FindBar(QWidget):
@@ -49,6 +50,7 @@ class FindBar(QWidget):
         next_btn.clicked.connect(lambda: self.step())
         close_btn.clicked.connect(self.close_bar)
 
+    @safe
     def open_bar(self) -> None:
         selected = self._view.textCursor().selectedText()
         if selected and " " not in selected:  # a selection within one line seeds the search
@@ -58,12 +60,14 @@ class FindBar(QWidget):
         self.edit.selectAll()
         self._refresh()
 
+    @safe
     def close_bar(self) -> None:
         self.hide()
         self._finder.clear()
         self._view.setFocus()
         self.closed.emit()
 
+    @safe
     def step(self, backward: bool = False) -> None:
         if not self.isVisible():
             self.open_bar()
@@ -71,6 +75,7 @@ class FindBar(QWidget):
         self._finder.find_step(self.edit.text(), self.case.isChecked(), backward)
         self._show_status()
 
+    @safe
     def _refresh(self) -> None:
         text = self.edit.text()
         self._count = self._finder.highlight_all(text, self.case.isChecked())

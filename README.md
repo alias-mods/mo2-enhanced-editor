@@ -28,6 +28,10 @@ file preview window, and the INI Editor.
 
   Every edit is one undo step. On layouts where Ctrl+/ needs Shift (QWERTZ, for example), Ctrl+Shift+7
   works too, or pick another key.
+- **Compare contenders:** when several mods provide the same file (Data tab, double-click a file), the preview
+  has a **Compare** button. See the winning version next to any other, for example a settings file from a mod
+  you just updated that loses to an older copy. Aligned rows, changed characters marked, F7 / Shift+F7 to jump
+  between changes, ignore whitespace, swap sides.
 - **Light and dark** palettes, matched to your MO2 style automatically.
 
 It never changes a file on its own: highlighting is display-only, and MO2 still does the saving.

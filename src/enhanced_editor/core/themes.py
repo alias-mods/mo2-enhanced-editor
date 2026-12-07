@@ -37,6 +37,11 @@ DARK = Palette(
         "current_line": "#2A2D2E",
         "find_match": "#623315",
         "find_current": "#8A5A12",
+        # compare window: lines only on the left, only on the right, changed on both, changed characters
+        "diff_removed": "#4A2026",
+        "diff_added": "#1F3D29",
+        "diff_changed": "#1B2A3D",
+        "diff_char": "#253F63",
     },
     tokens={
         "comment": Style("#6A9955", italic=True),
@@ -68,6 +73,10 @@ LIGHT = Palette(
         "current_line": "#F2F5F9",
         "find_match": "#FFE8A3",
         "find_current": "#FFC94D",
+        "diff_removed": "#FFE3E5",
+        "diff_added": "#DCF5E2",
+        "diff_changed": "#E1ECFB",
+        "diff_char": "#BCD5F7",
     },
     tokens={
         "comment": Style("#008000", italic=True),
