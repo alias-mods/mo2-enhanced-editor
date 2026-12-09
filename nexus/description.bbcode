@@ -1,37 +1,35 @@
-[size=5][b]MO2 Enhanced Editor[/b][/size]
-
+[size=5][font=Courier New][b]MO2 Enhanced Editor[/b][/font][/size]
 Syntax highlighting and small IDE comforts for the text views inside Mod Organizer 2: the Mod Info dialog's text and INI tabs, the file preview window and the INI Editor.
 
-[size=4][b]Features[/b][/size]
+[size=4][font=Courier New][b]Features[/b][/font][/size]
 [list]
-[*]Highlighting for [b]JSON, TOML, INI and log files[/b], plus a mode for [b]SPID / KID / BOS[/b] distribution INIs
-[*][b]Content detection[/b]: .txt and .log files are recognised by what they contain, not only by extension
-[*][b]Language selector[/b] in the top-right corner for when detection guesses wrong, remembered per file
-[*][b]Line numbers[/b] and optional [b]line wrap[/b] (off by default)
-[*][b]Shortcuts[/b]: Tab / Shift+Tab indent, Ctrl+/ toggle comment, move / duplicate / delete lines, Ctrl+F find, Ctrl+G go to line (all rebindable)
-[*][b]Light and dark[/b] palettes, matched to your MO2 style
-[*][b]Compare[/b]: when several mods provide the same file (Data tab, double-click it), see the winning copy next to any other, side by side with aligned rows and the changed characters marked. Handy when an updated mod's settings file loses to an older copy.
-[*][b]Edit and save in the preview[/b]: Edit unlocks the text; Save writes it where it is (encoding and line endings kept), Save in new mod puts a copy in a new mod placed right above the current winner. The preview asks before closing with unsaved changes.
-[*][b]Merge wand[/b] (INI, TOML) in the compare view: take the updated file's layout and keep your values, with a report of what was kept, new or dropped. » / « copy single changes across.
-[*][b]MO2's own editors[/b] get the highlighting and shortcuts too: the Mod Info dialog's Text Files and INI Files tabs, and the built-in INI Editor
+[*]Highlighting for [b]JSON, TOML, INI and log files[/b], plus a mode for [b]SPID / KID / BOS[/b] distribution INIs[/*]
+[*][b]Content detection[/b]: .txt and .log files are recognised by what they contain, not only by extension[/*]
+[*][b]Language selector[/b] in the top-right corner for when detection guesses wrong, remembered per file[/*]
+[*][b]Line numbers[/b] and optional [b]line wrap[/b] (off by default)[/*]
+[*][b]Shortcuts[/b]: Tab / Shift+Tab indent, Ctrl+/ toggle comment, move / duplicate / delete lines, Ctrl+F find, Ctrl+G go to line (all rebindable)[/*]
+[*][b]Light and dark[/b] palettes, matched to your MO2 style[/*]
+[*][b]Compare[/b]: when several mods provide the same file (Data tab, double-click it), see the winning copy next to any other, side by side with aligned rows and the changed characters marked. Handy when an updated mod's settings file loses to an older copy.[/*]
+[*][b]Edit and save in the preview[/b]: Edit unlocks the text; Save writes it where it is (encoding and line endings kept), Save in new mod puts a copy in a new mod placed right above the current winner. The preview asks before closing with unsaved changes.[/*]
+[*][b]Merge wand[/b] (INI, TOML) in the compare view: take the updated file's layout and keep your values, with a report of what was kept, new or dropped. » / « copy single changes across.[/*]
+[*][b]MO2's own editors[/b] get the highlighting and shortcuts too: the Mod Info dialog's Text Files and INI Files tabs, and the built-in INI Editor[/*]
 [/list]
 It never changes a file on its own: highlighting is display-only, files are written only when you press Save, and MO2 still does the saving in its own editors.
 
-[size=4][b]Requirements[/b][/size]
+[size=4][font=Courier New][b]Requirements[/b][/font][/size]
 Mod Organizer 2 [b]2.5.x[/b]. No other dependencies.
 
-[size=4][b]Installation[/b][/size]
+[size=4][font=Courier New][b]Installation[/b][/font][/size]
 [list=1]
-[*]Extract the archive into your MO2 folder, so that you get [i]MO2/plugins/enhanced_editor/[/i]. Don't install it with MO2's mod installer: plugins are not mods.
-[*]Restart MO2.
-[*]On first start it asks whether it may take over previews of txt, ini, json, toml, log and cfg files from MO2's built-in Preview Base plugin. Say yes and restart MO2 once. (It adds them to Settings > Plugins > Preview Base > blacklisted_extensions, where you can undo it.)
+[*]Extract the archive into your MO2 folder, so that you get [i]MO2/plugins/enhanced_editor/[/i]. Don't install it with MO2's mod installer: plugins are not mods.[/*]
+[*]Restart MO2.[/*]
+[*]On first start it asks whether it may take over previews of txt, ini, json, toml, log and cfg files from MO2's built-in Preview Base plugin. Say yes and restart MO2 once. (It adds them to Settings > Plugins > Preview Base > blacklisted_extensions, where you can undo it.)[/*]
 [/list]
-
-[size=4][b]Uninstall[/b][/size]
+[size=4][font=Courier New][b]Uninstall[/b][/font][/size]
 Delete [i]MO2/plugins/enhanced_editor/[/i].
 
-[size=4][b]Keywords[/b][/size]
+[size=4][font=Courier New][b]Keywords[/b][/font][/size]
 [size=2]Mod Organizer 2, MO2, MO2 plugin, Python plugin, syntax highlighting, syntax highlighter, code highlighting, colour coding, color coding, text editor, code editor, INI editor, config editor, settings editor, IDE, Notepad++ alternative, VS Code style, QoL, quality of life, UI improvement, utility, tool, diff, diff viewer, file diff, compare files, file comparison, side by side, side-by-side diff, conflict viewer, file conflicts, overwritten files, winning file, losing file, mod conflicts, conflict resolution, merge, INI merge, TOML merge, merge tool, auto merge, keep my settings, keep my values, preserve settings, update mod settings, settings migration, config update, new INI version, outdated INI, MCM settings, preview, file preview, preview window, Data tab, BSA preview, Mod Info, text files tab, INI files tab, edit in place, save in new mod, override mod, patch mod, line numbers, word wrap, find, search, find next, go to line, keyboard shortcuts, hotkeys, rebindable keys, indent, toggle comment, duplicate line, move line, delete line, dark mode, light mode, dark theme, readable logs, log viewer, log highlighting, SKSE log, Papyrus log, crash log, JSON, TOML, INI, CFG, TXT, LOG, SPID, Spell Perk Item Distributor, KID, Keyword Item Distributor, BOS, Base Object Swapper, distribution INI, _DISTR.ini, _KID.ini, _SWAP.ini, FormID, plugin names, ESP, ESM, ESL, Skyrim, Skyrim SE, Skyrim AE, Fallout 4, Starfield, modding tool, mod management, mod organiser, mod organizer[/size]
 
-[size=4][b]Source[/b][/size]
+[size=4][font=Courier New][b]Source[/b][/font][/size]
 GPL-3.0. Source code and issue tracker on GitHub: [url=https://github.com/alias-mods/mo2-enhanced-editor]github.com/alias-mods/mo2-enhanced-editor[/url]
