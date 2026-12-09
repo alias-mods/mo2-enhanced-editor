@@ -44,7 +44,7 @@ DARK = Palette(
         "diff_char": "#253F63",
     },
     tokens={
-        "comment": Style("#6A9955", italic=True),
+        "comment": Style("#999999", italic=True),
         "section": Style("#4EC9B0", bold=True),
         "key": Style("#9CDCFE"),
         "string": Style("#CE9178"),
@@ -79,7 +79,7 @@ LIGHT = Palette(
         "diff_char": "#BCD5F7",
     },
     tokens={
-        "comment": Style("#008000", italic=True),
+        "comment": Style("#737373", italic=True),
         "section": Style("#1B6E85", bold=True),
         "key": Style("#0451A5"),
         "string": Style("#A31515"),

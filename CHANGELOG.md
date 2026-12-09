@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- Comments are grey instead of green (`#999999` dark, `#737373` light), still italic.
+
 ## [1.0.0] - 2026-12-07
 
 First release.
