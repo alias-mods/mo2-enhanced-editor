@@ -4,7 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
-- Comments are grey instead of green (`#999999` dark, `#737373` light), still italic.
+## [1.1.0] - 2026-12-13
+
+### Added
 - Settings page (Tools > Tool Plugins > Enhanced Editor settings, or the last entry of the language menu) with
   every setting on four tabs: Appearance (with a highlighted sample), Editing, Shortcuts (press the keys to set
   one, Tab included; a key used twice is flagged) and Files (size limit, the language-by-file-name rules as a
@@ -15,6 +17,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   the Mod Info dialog's Text Files tab (`highlight_mod_info_text`) and INI Files tab (`highlight_mod_info_ini`),
   and the INI Editor (`highlight_ini_editor`). Turned off, the preview shows plain read-only text and MO2's
   editors stay as MO2 made them. They apply to what you open next, without a restart.
+
+### Changed
+- Comments are grey instead of green (`#999999` dark, `#737373` light), still italic.
 
 ### Removed
 - `highlight_mo2_editors`: replaced by the three MO2 editor checkboxes. If you had turned it off, turn those

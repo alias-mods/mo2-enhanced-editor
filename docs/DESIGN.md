@@ -3,7 +3,7 @@
 Syntax highlighting and light IDE comforts for the text views inside Mod Organizer 2: the Mod Info dialog's
 text and INI tabs, the file preview window, and the INI Editor plugin's dialog.
 
-Status: 1.0.0, milestones 1 to 6 done. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
+Status: 1.1.0, milestones 1 to 6 done, plus the settings page. Target: MO2 2.5.x (Qt 6 / PyQt6, Python 3.12).
 
 ## Constraints
 
