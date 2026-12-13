@@ -213,11 +213,110 @@ class DialogTests(unittest.TestCase):
         d.all_fonts.setChecked(True)
         self.assertGreater(d.family.count(), mono_count)
 
-    def test_restore_defaults(self):
+    def test_restore_defaults_resets_the_current_tab_only(self):
         d = self.dialog
         d.size.setValue(20)
+        d.auto_indent.setChecked(False)
+        d.tabs.setCurrentIndex(0)
+        d.defaults_button.click()
+        self.assertEqual(d.size.value(), 0)
+        self.assertEqual(d.theme.currentData(), "auto")
+        self.assertFalse(d.auto_indent.isChecked())       # Editing tab: untouched
+        d.tabs.setCurrentIndex(1)
         d.defaults_button.click()
         self.assertEqual(d.values(), DEFAULTS)
+
+    def test_every_setting_is_on_the_page(self):
+        from enhanced_editor.qt.keys import ACTIONS
+        from enhanced_editor.qt.settings_dialog import DESCRIPTIONS
+        self.assertEqual(set(self.dialog.values()), set(DEFAULTS))
+        self.assertEqual(set(DESCRIPTIONS), set(DEFAULTS))
+        self.assertTrue({f"key_{name}" for name in ACTIONS} <= set(DEFAULTS))
+        for name, (default, _) in ACTIONS.items():
+            self.assertEqual(DEFAULTS[f"key_{name}"], default)
+
+
+@unittest.skipIf(QApplication is None, "PyQt6 is not installed")
+class ShortcutAndFileTabTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def make(self, stored):
+        self.written = {}
+        self.dialog = SettingsDialog(stored.get, self.written.__setitem__)
+        return self.dialog
+
+    def tearDown(self):
+        self.dialog.deleteLater()
+        QApplication.processEvents()
+
+    def test_shortcuts_show_and_save(self):
+        from PyQt6.QtGui import QKeySequence
+        d = self.make({"key_duplicate": "Ctrl+Shift+D", "key_find": ""})
+        self.assertEqual(d.shortcuts["key_duplicate"].text(), "Ctrl+Shift+D")
+        self.assertEqual(d.shortcuts["key_find"].text(), "")          # turned off stays off
+        self.assertEqual(d.shortcuts["key_indent"].text(), "Tab")     # not stored: the default
+        d.shortcuts["key_go_to_line"].edit.setKeySequence(QKeySequence("Ctrl+L"))
+        d.shortcuts["key_duplicate"].clear_button.click()
+        d.accept()
+        self.assertEqual(self.written, {"key_go_to_line": "Ctrl+L", "key_duplicate": ""})
+
+    def test_keys_are_recorded_as_pressed_tab_included(self):
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtTest import QTest
+        d = self.make({})
+        d.show()
+        d.tabs.setCurrentIndex(2)
+        for key, mods, name, expected in (
+                (Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier, "key_indent", "Tab"),
+                (Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier, "key_outdent", "Shift+Tab"),
+                (Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier, "key_go_to_line", "Ctrl+L")):
+            edit = d.shortcuts[name]
+            edit.edit.clear()
+            edit.edit.setFocus()
+            QTest.keyClick(edit.edit, key, mods)
+            self.assertEqual(edit.text(), expected)
+            self.assertTrue(edit.edit.hasFocus() or not d.isActiveWindow())   # Tab did not move the focus
+        QTest.keyClick(d.shortcuts["key_go_to_line"].edit, Qt.Key.Key_Backspace)
+        self.assertEqual(d.shortcuts["key_go_to_line"].text(), "")
+        QTest.keyClick(d.shortcuts["key_find"].edit, Qt.Key.Key_Control)   # a modifier alone records nothing
+        self.assertEqual(d.shortcuts["key_find"].text(), "Ctrl+F")
+        d.close()
+
+    def test_a_shortcut_written_differently_is_not_rewritten(self):
+        d = self.make({"key_duplicate": "ctrl+d"})
+        self.assertEqual(d.changed(), {})
+
+    def test_a_shortcut_used_twice_is_flagged(self):
+        from PyQt6.QtGui import QKeySequence
+        d = self.make({})
+        self.assertFalse(d.shortcut_clashes())
+        d.shortcuts["key_go_to_line"].edit.setKeySequence(QKeySequence("Ctrl+D"))
+        self.assertTrue(d.shortcut_clashes())
+        self.assertIn("Ctrl+D", d.shortcut_warning.text())
+        d.shortcuts["key_go_to_line"].clear_button.click()
+        self.assertFalse(d.shortcut_clashes())
+
+    def test_pattern_rules_as_a_table(self):
+        d = self.make({"pattern_rules": "*_DISTR.ini = spid ; *.cfg=ini"})
+        self.assertEqual(d.rules.rules(), [("*_DISTR.ini", "spid"), ("*.cfg", "ini")])
+        self.assertEqual(d.changed(), {})            # spaces only: not rewritten
+        d.rules.add_row("*_FLM.ini", "spid")
+        d.rules.add_row("", "ini")                   # an empty row is dropped
+        d.rules.table.selectRow(1)
+        d.rules.remove_selected()
+        d.accept()
+        self.assertEqual(self.written, {"pattern_rules": "*_DISTR.ini=spid;*_FLM.ini=spid"})
+
+    def test_size_limit_and_startup_offer(self):
+        d = self.make({"max_highlight_kb": 1024, "offer_preview_base_setup": "false"})
+        self.assertFalse(d.offer_preview_base.isChecked())
+        d.max_kb.setValue(0)
+        self.assertEqual(d.max_kb.text(), "No limit")
+        d.offer_preview_base.setChecked(True)
+        d.accept()
+        self.assertEqual(self.written, {"max_highlight_kb": 0, "offer_preview_base_setup": True})
 
 
 @unittest.skipIf(QApplication is None, "PyQt6 is not installed")

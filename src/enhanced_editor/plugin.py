@@ -14,7 +14,7 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QLabel, QMessageBox, QWidget
 
-from .core.detect import DEFAULT_RULES_TEXT, Detection, detect, parse_rules
+from .core.detect import Detection, detect, parse_rules
 from .core.saving import FileTarget, is_inside, text_format
 from .core.store import ChoiceStore, data_relative, file_key
 from .core.textio import decode_bytes, read_text
@@ -23,10 +23,10 @@ from .qt.diffview import Contender, DiffView
 from .qt.fonts import FontSpec, manager as font_manager
 from .qt.langbutton import LanguageButton
 from .qt.preview import PreviewPanel
-from .qt.keys import ACTIONS, KeyConfig
+from .qt.keys import KeyConfig
 from .version import VERSION
 from .qt.safe import safe
-from .qt.settings_dialog import open_settings
+from .qt.settings_dialog import DEFAULTS, DESCRIPTIONS, open_settings
 from .saver import Mo2Saver
 
 log = logging.getLogger(__name__)
@@ -77,33 +77,8 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         return mobase.VersionInfo(*(int(p) for p in VERSION.split(".")[:3]))
 
     def settings(self) -> list[mobase.PluginSetting]:
-        return [
-            mobase.PluginSetting("font_family", "Editor font (empty: the system's monospace font in the preview, "
-                                 "MO2's own font in its editors). Easier to pick in Tools > Enhanced Editor settings.",
-                                 ""),
-            mobase.PluginSetting("font_size", "Editor font size in points (0: the default).", 0),
-            mobase.PluginSetting("theme", "Colours: auto (follow the MO2 style), light or dark.", "auto"),
-            mobase.PluginSetting("wrap_lines", "Wrap long lines by default.", False),
-            mobase.PluginSetting("max_highlight_kb", "Files larger than this (KB) open as plain text, unless "
-                                 "you pick a language for them.", 1024),
-            mobase.PluginSetting("pattern_rules", "File name patterns that force a language, as "
-                                 "pattern=language separated by ; (languages: json, toml, ini, spid, log, plain).",
-                                 DEFAULT_RULES_TEXT),
-            mobase.PluginSetting("highlight_mo2_editors", "Also highlight MO2's own text editors (Mod Info "
-                                 "dialog: Text Files and INI Files tabs; Tools > INI Editor). Takes effect after a "
-                                 "restart.", True),
-            mobase.PluginSetting("indent", "Indent with: auto (what the file already uses), tab, 2 or 4 (spaces).",
-                                 "auto"),
-            mobase.PluginSetting("auto_indent", "Enter keeps the current line's indentation.", True),
-            mobase.PluginSetting("smart_home", "Home goes to the first non-blank character, then to column 0.",
-                                 True),
-            mobase.PluginSetting("backup_on_save", "When saving a file where it is, keep the old one as "
-                                 "<name>.bak next to it.", False),
-            *(mobase.PluginSetting(f"key_{name}", f"Shortcut: {label}. Empty turns it off.", default)
-              for name, (default, label) in ACTIONS.items()),
-            mobase.PluginSetting("offer_preview_base_setup", "On startup, offer to let this plugin preview the "
-                                 "text files Preview Base would otherwise take.", True),
-        ]
+        # one table for MO2's list and the settings page (qt/settings_dialog.py), so they cannot drift apart
+        return [mobase.PluginSetting(key, DESCRIPTIONS[key], default) for key, default in DEFAULTS.items()]
 
     def _setting(self, key: str):
         return self._organizer.pluginSetting(NAME, key)

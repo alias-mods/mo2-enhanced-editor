@@ -157,8 +157,13 @@ Navigation (all views, the preview included):
 
 ## Settings (MO2 → Settings → Plugins)
 
-The settings page (Tools → Tool Plugins → Enhanced Editor settings, or the language menu's last entry) edits the
-font, colour and editing ones with proper controls and a sample; the shortcuts and the rest stay here only.
+The settings page (Tools → Tool Plugins → Enhanced Editor settings, or the language menu's last entry) edits
+every one of them on four tabs; MO2's list shows the same stored values (both read and write MO2's plugin
+settings). `DEFAULTS` / `DESCRIPTIONS` in `qt/settings_dialog.py` is the one table: `plugin.settings()` builds
+MO2's list from it. The page writes only what changed, and leaves a value that merely reads differently
+(`ctrl+d`, spaces in the rules) as it is. Shortcuts are recorded by our own `KeyRecorder`: Qt's
+`QKeySequenceEdit` lets plain Tab move the focus, and Tab is the indent key. Checked live in MO2 2.5.2: Tab
+records, a clash is flagged, Esc closes without writing, a pattern still being typed is saved by OK.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -202,7 +207,7 @@ src/enhanced_editor/
     keys.py          shortcut bindings and the per-editor key event filter
     langbutton.py    language menu button (shared by the viewer and the hook), ends with the settings entry
     fonts.py         the font setting: stylesheet rule per widget, FontManager that re-applies on a change
-    settings_dialog.py  the settings page (no mobase: get / put callables)
+    settings_dialog.py  the settings page, every setting on four tabs, and the settings table (no mobase)
     viewer.py        preview viewer: language menu, wrap button, Ctrl+G, theme from the active style
     diffview.py      compare view: two aligned panes, one per contender; editing, » / «, wand, saving
     preview.py       what the preview window shows: viewer / compare switch, and the unsaved-changes guard
