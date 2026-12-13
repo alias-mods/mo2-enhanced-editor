@@ -11,10 +11,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   table, the Preview Base offer). MO2's Settings > Plugins list shows the same values. New settings `font_family` and `font_size` set the
   editor font in the preview, the compare view and MO2's own editors, over the MO2 style's font, and open views
   follow a change at once. Both default to the font each view has today.
-- MO2's editors can be turned off one by one (Mod Info Text Files tab, Mod Info INI Files tab, INI Editor;
-  settings `highlight_mod_info_text`, `highlight_mod_info_ini`, `highlight_ini_editor`). An editor turned off
-  stays as MO2 made it. These and `highlight_mo2_editors` now apply to editors opened afterwards, without a
-  restart.
+- One checkbox per place the plugin works, all on the Editing tab: the preview window (`highlight_preview`),
+  the Mod Info dialog's Text Files tab (`highlight_mod_info_text`) and INI Files tab (`highlight_mod_info_ini`),
+  and the INI Editor (`highlight_ini_editor`). Turned off, the preview shows plain read-only text and MO2's
+  editors stay as MO2 made them. They apply to what you open next, without a restart.
+
+### Removed
+- `highlight_mo2_editors`: replaced by the three MO2 editor checkboxes. If you had turned it off, turn those
+  three off.
 
 ## [1.0.0] - 2026-12-07
 

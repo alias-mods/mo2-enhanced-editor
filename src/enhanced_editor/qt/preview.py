@@ -17,7 +17,7 @@ import logging
 from typing import Callable
 
 from PyQt6.QtCore import QEvent, QObject, QSize, Qt, QTimer
-from PyQt6.QtWidgets import QAbstractButton, QMessageBox, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QAbstractButton, QMessageBox, QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget
 
 from ..core.detect import Detection
 from ..core.saving import FileTarget
@@ -29,6 +29,15 @@ from .viewer import Viewer
 log = logging.getLogger(__name__)
 GUARD_NAME = "enhanced_editor_guard"
 _CLICK_KEYS = {Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter}
+
+
+def plain_preview(text: str, parent: QWidget | None = None) -> QPlainTextEdit:
+    """What the preview shows with the plugin's preview turned off (setting `highlight_preview`): the text as it
+    is, read-only, like MO2's own Preview Base. No highlighting, Compare or Edit."""
+    view = QPlainTextEdit(parent)
+    view.setPlainText(text)
+    view.setReadOnly(True)
+    return view
 
 
 class PreviewPanel(QWidget):

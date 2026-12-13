@@ -22,7 +22,7 @@ from .hook import EditorHook
 from .qt.diffview import Contender, DiffView
 from .qt.fonts import FontSpec, manager as font_manager
 from .qt.langbutton import LanguageButton
-from .qt.preview import PreviewPanel
+from .qt.preview import PreviewPanel, plain_preview
 from .qt.keys import KeyConfig
 from .version import VERSION
 from .qt.safe import safe
@@ -118,6 +118,8 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
     def genFilePreview(self, fileName: str, maxSize: QSize) -> QWidget:  # noqa: N802
         try:
             text, encoding, truncated = read_text(fileName)
+            if not self._setting("highlight_preview"):
+                return plain_preview(text)
             return self._viewer(fileName, text, encoding, truncated, compare=True)
         except Exception as e:  # never raise into MO2
             log.exception(f"enhanced editor: preview of {fileName} failed")
@@ -126,6 +128,8 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
     def genDataPreview(self, fileData, fileName: str, maxSize: QSize) -> QWidget:  # noqa: N802
         try:
             text, encoding = decode_bytes(bytes(fileData))
+            if not self._setting("highlight_preview"):
+                return plain_preview(text)
             return self._viewer(fileName, text, encoding, False, archive=True)
         except Exception as e:
             log.exception(f"enhanced editor: preview of {fileName} (in an archive) failed")
@@ -256,7 +260,7 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
 
     def _editor_enabled(self, kind: str) -> bool:
         """MO2's editors of this kind (hook.MOD_INFO_TEXT, MOD_INFO_INI, INI_EDITOR) get highlighting."""
-        return bool(self._setting("highlight_mo2_editors")) and bool(self._setting(f"highlight_{kind}"))
+        return bool(self._setting(f"highlight_{kind}"))
 
     def _keys(self) -> KeyConfig:
         return KeyConfig.from_settings(self._setting)

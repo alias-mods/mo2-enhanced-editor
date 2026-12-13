@@ -50,7 +50,7 @@ DEFAULTS: dict[str, object] = {
     "auto_indent": True,
     "smart_home": True,
     "backup_on_save": False,
-    "highlight_mo2_editors": True,
+    "highlight_preview": True,
     "highlight_mod_info_text": True,
     "highlight_mod_info_ini": True,
     "highlight_ini_editor": True,
@@ -69,11 +69,11 @@ DESCRIPTIONS: dict[str, str] = {
     "auto_indent": "Enter keeps the current line's indentation.",
     "smart_home": "Home goes to the first non-blank character, then to column 0.",
     "backup_on_save": "When saving a file where it is, keep the old one as <name>.bak next to it.",
-    "highlight_mo2_editors": "Also highlight MO2's own text editors (each kind can be turned off below). Applies "
-                             "to editors opened from then on.",
-    "highlight_mod_info_text": "MO2's editors: the Mod Info dialog's Text Files tab.",
-    "highlight_mod_info_ini": "MO2's editors: the Mod Info dialog's INI Files tab.",
-    "highlight_ini_editor": "MO2's editors: Tools > INI Editor (when its own 'external' setting is off).",
+    "highlight_preview": "Work in the preview window (Data tab, Conflicts tab, archives). Off: a plain text view.",
+    "highlight_mod_info_text": "Work in the Mod Info dialog's Text Files tab. Off: MO2's own editor.",
+    "highlight_mod_info_ini": "Work in the Mod Info dialog's INI Files tab. Off: MO2's own editor.",
+    "highlight_ini_editor": "Work in Tools > INI Editor (when its own 'external' setting is off). Off: MO2's own "
+                            "editor.",
     **{f"key_{name}": f"Shortcut: {label}. Empty turns it off."
        for groups in SHORTCUT_GROUPS for name, (_, label) in groups[1].items()},
     "max_highlight_kb": "Files larger than this (KB) open as plain text, unless you pick a language for them. "
@@ -343,32 +343,29 @@ class SettingsDialog(QDialog):
         saving = QGroupBox(self.tr("Saving"), page)
         QVBoxLayout(saving).addWidget(self.backup)
 
-        self.mo2_editors = QCheckBox(self.tr("Highlighting and shortcuts in MO2's own editors"), page)
-        self.mo2_kinds = {
+        self.editors = {
+            "highlight_preview": QCheckBox(self.tr("Preview window (Data tab, Conflicts tab, archives)"), page),
             "highlight_mod_info_text": QCheckBox(self.tr("Mod Info dialog: Text Files tab"), page),
             "highlight_mod_info_ini": QCheckBox(self.tr("Mod Info dialog: INI Files tab"), page),
             "highlight_ini_editor": QCheckBox(self.tr("Tools > INI Editor"), page),
         }
-        self.mo2_kinds["highlight_ini_editor"].setToolTip(self.tr(
+        self.editors["highlight_preview"].setToolTip(self.tr(
+            "Off: the preview shows the file as plain text, without Compare and Edit"))
+        self.editors["highlight_ini_editor"].setToolTip(self.tr(
             "Only when the INI Editor's own setting to open files in an external editor is off"))
-        mo2_note = QLabel(self.tr("An editor that is turned off stays as MO2 made it. Applies to editors opened "
-                                  "from now on."), page)
-        mo2_note.setWordWrap(True)
-        mo2 = QGroupBox(self.tr("MO2's editors"), page)
-        mo2_layout = QVBoxLayout(mo2)
-        mo2_layout.addWidget(self.mo2_editors)
-        for box in self.mo2_kinds.values():
-            row = QHBoxLayout()
-            row.addSpacing(22)   # under the main box: these only count while it is on
-            row.addWidget(box, 1)
-            mo2_layout.addLayout(row)
-        mo2_layout.addWidget(mo2_note)
-        self.mo2_editors.toggled.connect(self._mo2_kinds_enabled)
+        editors_note = QLabel(self.tr("Turned off, the preview shows plain text and MO2's editors stay as MO2 made "
+                                      "them. Applies to what you open from now on."), page)
+        editors_note.setWordWrap(True)
+        editors = QGroupBox(self.tr("Editors"), page)
+        editors_layout = QVBoxLayout(editors)
+        for box in self.editors.values():
+            editors_layout.addWidget(box)
+        editors_layout.addWidget(editors_note)
 
         layout = QVBoxLayout(page)
         layout.addWidget(typing)
         layout.addWidget(saving)
-        layout.addWidget(mo2)
+        layout.addWidget(editors)
         layout.addStretch(1)
         return page
 
@@ -473,8 +470,8 @@ class SettingsDialog(QDialog):
         if want("indent"):
             self._pick(self.indent, str(values["indent"]))
         for key, box in (("auto_indent", self.auto_indent), ("smart_home", self.smart_home),
-                         ("backup_on_save", self.backup), ("highlight_mo2_editors", self.mo2_editors),
-                         ("offer_preview_base_setup", self.offer_preview_base), *self.mo2_kinds.items()):
+                         ("backup_on_save", self.backup), ("offer_preview_base_setup", self.offer_preview_base),
+                         *self.editors.items()):
             if want(key):
                 box.setChecked(bool(values[key]))
         for key, edit in self.shortcuts.items():
@@ -484,13 +481,8 @@ class SettingsDialog(QDialog):
             self.max_kb.setValue(max(0, min(KB_MAX, int(values["max_highlight_kb"] or 0))))
         if want("pattern_rules"):
             self.rules.set_rules(str(values["pattern_rules"]))
-        self._mo2_kinds_enabled(self.mo2_editors.isChecked())
         self._update_sample()
         self._check_shortcuts()
-
-    def _mo2_kinds_enabled(self, on: bool) -> None:
-        for box in self.mo2_kinds.values():
-            box.setEnabled(on)
 
     @staticmethod
     def _pick(combo: QComboBox, value: str) -> None:
@@ -531,8 +523,7 @@ class SettingsDialog(QDialog):
             "auto_indent": self.auto_indent.isChecked(),
             "smart_home": self.smart_home.isChecked(),
             "backup_on_save": self.backup.isChecked(),
-            "highlight_mo2_editors": self.mo2_editors.isChecked(),
-            **{key: box.isChecked() for key, box in self.mo2_kinds.items()},
+            **{key: box.isChecked() for key, box in self.editors.items()},
             "max_highlight_kb": self.max_kb.value(),
             "offer_preview_base_setup": self.offer_preview_base.isChecked(),
         }
@@ -557,7 +548,7 @@ class SettingsDialog(QDialog):
         page = self.tabs.currentIndex()
         keys = {
             0: {"font_family", "font_size", "theme", "wrap_lines"},
-            1: {"indent", "auto_indent", "smart_home", "backup_on_save", "highlight_mo2_editors", *self.mo2_kinds},
+            1: {"indent", "auto_indent", "smart_home", "backup_on_save", *self.editors},
             2: set(self.shortcuts),
             3: {"max_highlight_kb", "pattern_rules", "offer_preview_base_setup"},
         }[page]

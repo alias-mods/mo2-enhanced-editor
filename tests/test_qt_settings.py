@@ -226,19 +226,28 @@ class DialogTests(unittest.TestCase):
         d.defaults_button.click()
         self.assertEqual(d.values(), DEFAULTS)
 
-    def test_editor_kinds_follow_the_main_switch(self):
-        d = SettingsDialog({"highlight_mo2_editors": False, "highlight_ini_editor": False}.get,
-                           self.written.__setitem__)
-        boxes = d.mo2_kinds
-        self.assertTrue(all(not box.isEnabled() for box in boxes.values()))
-        self.assertFalse(boxes["highlight_ini_editor"].isChecked())
-        self.assertTrue(boxes["highlight_mod_info_text"].isChecked())
-        d.mo2_editors.setChecked(True)
+    def test_editor_switches_are_four_equal_checkboxes(self):
+        d = SettingsDialog({"highlight_ini_editor": False}.get, self.written.__setitem__)
+        boxes = d.editors
+        self.assertEqual(list(boxes), ["highlight_preview", "highlight_mod_info_text", "highlight_mod_info_ini",
+                                       "highlight_ini_editor"])
         self.assertTrue(all(box.isEnabled() for box in boxes.values()))
+        self.assertFalse(boxes["highlight_ini_editor"].isChecked())
+        self.assertTrue(boxes["highlight_preview"].isChecked())
+        boxes["highlight_preview"].setChecked(False)
         boxes["highlight_mod_info_ini"].setChecked(False)
         d.accept()
-        self.assertEqual(self.written, {"highlight_mo2_editors": True, "highlight_mod_info_ini": False})
+        self.assertEqual(self.written, {"highlight_preview": False, "highlight_mod_info_ini": False})
         d.deleteLater()
+
+    def test_plain_preview_is_read_only_text(self):
+        from enhanced_editor.qt.preview import plain_preview
+        view = plain_preview("[General]\nsLanguage=ENGLISH\n")
+        self.assertTrue(view.isReadOnly())
+        self.assertEqual(view.toPlainText(), "[General]\nsLanguage=ENGLISH\n")
+        from enhanced_editor.qt.highlighter import Highlighter
+        self.assertEqual(view.document().findChildren(Highlighter), [])
+        view.deleteLater()
 
     def test_every_setting_is_on_the_page(self):
         from enhanced_editor.qt.keys import ACTIONS
