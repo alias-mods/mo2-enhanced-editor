@@ -9,6 +9,7 @@ __all__ = ["VERSION", "createPlugins"]
 
 
 def createPlugins() -> list:  # noqa: N802 (MO2's entry point name)
-    from .plugin import EnhancedEditorPlugin
+    from .plugin import EnhancedEditorPlugin, SettingsTool
 
-    return [EnhancedEditorPlugin()]
+    main = EnhancedEditorPlugin()
+    return [main, SettingsTool(main)]

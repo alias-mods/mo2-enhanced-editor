@@ -9,6 +9,8 @@ The INI Editor is uibase's `MOBase::TextViewer`: a dialog with one plain QTextEd
 (`editorTabs`), saving with its own Ctrl+S. There the language button goes in the tab bar's corner and the find
 bar below the tabs; the file name comes from the tab.
 
+Both get the font setting (`qt/fonts.py`) when one is set; with the defaults their font is left as MO2 has it.
+
 No application-wide event filter (every event of MO2 would pass through Python): editors are found when a
 window gets focus and when focus moves into an editor.
 """
@@ -26,6 +28,7 @@ from .core.detect import Detection
 from .core.themes import palette_for
 from .qt.finder import Finder, ask_go_to_line
 from .qt.findbar import FindBar
+from .qt.fonts import manager as font_manager
 from .qt.highlighter import Highlighter
 from .qt.keys import KeyConfig, KeyHandler
 from .qt.langbutton import LanguageButton
@@ -187,6 +190,7 @@ class _Attachment(QObject):
                 self.tabs.currentChanged.connect(self._tab_changed)
                 self._tab_changed()
             self._redetect()
+            font_manager().track(editor)   # the font setting; with the defaults MO2's font stays
         except Exception:
             for h in self._theirs:  # put MO2's highlighter back
                 h.setDocument(doc)

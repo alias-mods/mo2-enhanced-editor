@@ -11,6 +11,9 @@ file preview window, and the INI Editor.
   extension.
 - **Language selector** in the editor's top-right corner, for when detection guesses wrong. Remembered per file.
 - **Line-number gutter** and an optional **line wrap** (off by default).
+- **Settings page** (Tools → Tool Plugins → Enhanced Editor settings, or the bottom of the language menu):
+  editor **font and size**, colours and editing options, with a live sample. The font applies to the preview,
+  the compare view and MO2's own editors.
 - **Shortcuts** (rebind or turn off any of them in Settings → Plugins → Enhanced Editor):
 
   | Keys | Action |

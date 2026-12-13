@@ -5,6 +5,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 - Comments are grey instead of green (`#999999` dark, `#737373` light), still italic.
+- Settings page (Tools > Tool Plugins > Enhanced Editor settings, or the last entry of the language menu): font,
+  colours and editing options, with a highlighted sample. New settings `font_family` and `font_size` set the
+  editor font in the preview, the compare view and MO2's own editors, over the MO2 style's font, and open views
+  follow a change at once. Both default to the font each view has today.
 
 ## [1.0.0] - 2026-12-07
 

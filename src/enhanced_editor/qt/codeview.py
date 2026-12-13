@@ -1,12 +1,13 @@
 """A QPlainTextEdit with a line-number gutter, current-line highlight, find highlights (Finder) and a wrap switch."""
 from __future__ import annotations
 
-from PyQt6.QtCore import QRect, QSize, Qt
+from PyQt6.QtCore import QEvent, QRect, QSize, Qt
 from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPaintEvent, QTextFormat
 from PyQt6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
 
 from ..core.themes import Palette
 from .finder import Finder, go_to_line
+from .fonts import manager as font_manager
 
 
 def blend(a: QColor, b: QColor, amount: float) -> QColor:
@@ -29,7 +30,9 @@ class _Gutter(QWidget):
 
 
 class CodeView(QPlainTextEdit):
-    def __init__(self, parent: QWidget | None = None):
+    """`track_font`: follow the font setting (off for the sample in the settings dialog, which sets its own)."""
+
+    def __init__(self, parent: QWidget | None = None, track_font: bool = True):
         super().__init__(parent)
         self._gutter = _Gutter(self)
         self._gutter_bg = QColor("#1E1E1E")
@@ -42,7 +45,7 @@ class CodeView(QPlainTextEdit):
         font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         font.setStyleHint(QFont.StyleHint.Monospace)
         self.setFont(font)
-        self.setTabStopDistance(4 * self.fontMetrics().horizontalAdvance(" "))
+        self._update_tab_stops()
         self.set_wrap(False)
 
         self.blockCountChanged.connect(self._update_margins)
@@ -50,8 +53,20 @@ class CodeView(QPlainTextEdit):
         self.finder = Finder(self, track_cursor=False)  # _refresh_selections calls finder.apply()
         self.cursorPositionChanged.connect(self._refresh_selections)
         self._update_margins()
+        if track_font:
+            font_manager().track(self)
 
     # ------------------------------------------------------------------ appearance
+
+    def _update_tab_stops(self) -> None:
+        self.setTabStopDistance(4 * self.fontMetrics().horizontalAdvance(" "))
+
+    def changeEvent(self, event) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:   # the font setting, or the style's font
+            self._update_tab_stops()
+            self._update_margins()
+            self._place_gutter()
 
     def apply_palette(self, palette: Palette, background: QColor, foreground: QColor) -> None:
         """Token colours come from `palette`; the gutter and current line are derived from the colours the
@@ -109,6 +124,9 @@ class CodeView(QPlainTextEdit):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
+        self._place_gutter()
+
+    def _place_gutter(self) -> None:
         cr = self.contentsRect()
         self._gutter.setGeometry(QRect(cr.left(), cr.top(), self.gutter_width(), cr.height()))
 

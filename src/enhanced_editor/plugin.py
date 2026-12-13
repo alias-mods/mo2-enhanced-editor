@@ -1,5 +1,8 @@
 """The MO2 plugin: a preview plugin (official IPluginPreview API) that shows text files highlighted, and the
 hook that highlights MO2's own text editors (Mod Info dialog, INI Editor). One plugin, so one place for every setting.
+
+`SettingsTool` adds "Enhanced Editor settings" to the Tools menu (Tools > Tool Plugins); it opens the same dialog
+as the language menu's last entry. It has no settings of its own (`master()` groups it under this plugin).
 """
 from __future__ import annotations
 
@@ -8,6 +11,7 @@ import os
 
 import mobase
 from PyQt6.QtCore import QSize
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QLabel, QMessageBox, QWidget
 
 from .core.detect import DEFAULT_RULES_TEXT, Detection, detect, parse_rules
@@ -16,10 +20,13 @@ from .core.store import ChoiceStore, data_relative, file_key
 from .core.textio import decode_bytes, read_text
 from .hook import EditorHook
 from .qt.diffview import Contender, DiffView
+from .qt.fonts import FontSpec, manager as font_manager
+from .qt.langbutton import LanguageButton
 from .qt.preview import PreviewPanel
 from .qt.keys import ACTIONS, KeyConfig
 from .version import VERSION
 from .qt.safe import safe
+from .qt.settings_dialog import open_settings
 from .saver import Mo2Saver
 
 log = logging.getLogger(__name__)
@@ -28,6 +35,7 @@ NAME = "Enhanced Editor"
 EXTENSIONS = {"txt", "ini", "json", "jsonc", "json5", "toml", "log", "cfg"}
 PREVIEW_BASE = "Preview Base"
 PREVIEW_BASE_BLACKLIST = "blacklisted_extensions"  # Preview Base's own setting
+FONT_KEYS = {"font_family", "font_size"}
 
 
 class EnhancedEditorPlugin(mobase.IPluginPreview):
@@ -45,6 +53,12 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         self._store = ChoiceStore(os.path.join(organizer.pluginDataPath(), "enhanced_editor", "choices.json"))
         self._saver = Mo2Saver(organizer, self._setting, guess=mobase.GuessedString)
         organizer.onUserInterfaceInitialized(self._on_ui_ready)
+        try:
+            organizer.onPluginSettingChanged(self._on_setting_changed)   # edits in Settings > Plugins
+        except Exception:
+            log.exception("enhanced editor: cannot follow setting changes; a new font shows after a restart")
+        self._apply_font()
+        LanguageButton.settings_opener = self.open_settings
         return True
 
     def name(self) -> str:
@@ -63,6 +77,10 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
 
     def settings(self) -> list[mobase.PluginSetting]:
         return [
+            mobase.PluginSetting("font_family", "Editor font (empty: the system's monospace font in the preview, "
+                                 "MO2's own font in its editors). Easier to pick in Tools > Enhanced Editor settings.",
+                                 ""),
+            mobase.PluginSetting("font_size", "Editor font size in points (0: the default).", 0),
             mobase.PluginSetting("theme", "Colours: auto (follow the MO2 style), light or dark.", "auto"),
             mobase.PluginSetting("wrap_lines", "Wrap long lines by default.", False),
             mobase.PluginSetting("max_highlight_kb", "Files larger than this (KB) open as plain text, unless "
@@ -88,6 +106,27 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
 
     def _setting(self, key: str):
         return self._organizer.pluginSetting(NAME, key)
+
+    def _put_setting(self, key: str, value) -> None:
+        self._organizer.setPluginSetting(NAME, key, value)
+
+    # ------------------------------------------------------------------ settings page and font
+
+    @safe
+    def open_settings(self, parent: QWidget | None = None) -> None:
+        if open_settings(self._setting, self._put_setting, parent):
+            self._apply_font()   # also done by the setting-changed callback; harmless twice
+
+    def _apply_font(self) -> None:
+        try:
+            font_manager().set_spec(FontSpec.from_settings(self._setting))
+        except Exception:
+            log.exception("enhanced editor: could not apply the font setting")
+
+    @safe
+    def _on_setting_changed(self, plugin: str, key: str, _old, _new) -> None:
+        if plugin == NAME and key in FONT_KEYS:
+            self._apply_font()
 
     # ------------------------------------------------------------------ IPluginPreview
 
@@ -282,3 +321,48 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
             merged = ",".join(sorted(have | EXTENSIONS))
             org.setPluginSetting(PREVIEW_BASE, PREVIEW_BASE_BLACKLIST, merged)
             log.info(f"enhanced editor: Preview Base blacklisted_extensions set to {merged}")
+
+
+class SettingsTool(mobase.IPluginTool):
+    """Tools > Tool Plugins > Enhanced Editor settings."""
+
+    def __init__(self, main: EnhancedEditorPlugin):
+        super().__init__()
+        self._main = main
+
+    def init(self, organizer: mobase.IOrganizer) -> bool:
+        return True
+
+    def name(self) -> str:
+        return f"{NAME} Settings"
+
+    def master(self) -> str:
+        return NAME
+
+    def author(self) -> str:
+        return "alias"
+
+    def description(self) -> str:
+        return "Opens Enhanced Editor's settings: font, colours and editing options."
+
+    def version(self) -> mobase.VersionInfo:
+        return mobase.VersionInfo(*(int(p) for p in VERSION.split(".")[:3]))
+
+    def settings(self) -> list[mobase.PluginSetting]:
+        return []
+
+    def displayName(self) -> str:  # noqa: N802
+        return "Enhanced Editor settings"
+
+    def tooltip(self) -> str:
+        return "Font, colours and editing options of Enhanced Editor"
+
+    def icon(self) -> QIcon:
+        return QIcon()
+
+    def display(self) -> None:
+        try:
+            parent = self._parentWidget()
+        except Exception:
+            parent = None
+        self._main.open_settings(parent)

@@ -139,6 +139,11 @@ Navigation (all views, the preview included):
 
 - Light and dark palettes, picked from the luminance of the active `QPalette` window colour (so any MO2
   stylesheet works). A setting forces Light or Dark.
+- Font: `font_family` / `font_size`. MO2 styles set fonts in their stylesheet (`* { font-size: 12px; }`), which
+  beats `setFont`, so the font goes in as a rule in the widget's own stylesheet (that beats the application's),
+  appended to whatever the widget had and removed again when both settings are back at their defaults. One
+  `FontManager` tracks every view and MO2 editor we attach to and re-applies on a change (the settings dialog,
+  or `onPluginSettingChanged` for edits in Settings → Plugins).
 - Token classes: comment, section/table, key, string, number, boolean/null, punctuation, form ID, plugin name,
   log levels (error, warning, info, debug), timestamp.
 
@@ -152,8 +157,13 @@ Navigation (all views, the preview included):
 
 ## Settings (MO2 → Settings → Plugins)
 
+The settings page (Tools → Tool Plugins → Enhanced Editor settings, or the language menu's last entry) edits the
+font, colour and editing ones with proper controls and a sample; the shortcuts and the rest stay here only.
+
 | Key | Default | Meaning |
 |---|---|---|
+| `font_family` | empty | Editor font. Empty: the system monospace font in our views, MO2's font in its editors |
+| `font_size` | 0 | Points (6 to 40), 0 for the default |
 | `highlight_mo2_editors` | true | Attach to MO2's Mod Info editors and the INI Editor (restart to apply) |
 | `theme` | auto | auto / light / dark |
 | `wrap_lines` | false | Default wrap state |
@@ -171,7 +181,8 @@ Navigation (all views, the preview included):
 src/enhanced_editor/
   __init__.py        createPlugins(), imports mobase lazily so the core tests run without MO2
   version.py         VERSION, the single source of truth (read by tools/build_release.py)
-  plugin.py          the one MO2 plugin (an IPluginPreview): settings, previews, Preview Base offer
+  plugin.py          the MO2 plugin (an IPluginPreview): settings, previews, Preview Base offer; and
+                     SettingsTool, the Tools menu entry that opens the settings page
   core/              pure Python, unit-tested
     model.py         language ids, token classes, Span, UTF-16 offset conversion for Qt
     editops.py       line operations behind the shortcuts (indent, comment, move, smart Home...)
@@ -189,7 +200,9 @@ src/enhanced_editor/
     finder.py        find highlights and go to line for any QPlainTextEdit (keeps MO2's own extra selections)
     findbar.py       find bar (Ctrl+F, F3 / Shift+F3)
     keys.py          shortcut bindings and the per-editor key event filter
-    langbutton.py    language menu button (shared by the viewer and the hook)
+    langbutton.py    language menu button (shared by the viewer and the hook), ends with the settings entry
+    fonts.py         the font setting: stylesheet rule per widget, FontManager that re-applies on a change
+    settings_dialog.py  the settings page (no mobase: get / put callables)
     viewer.py        preview viewer: language menu, wrap button, Ctrl+G, theme from the active style
     diffview.py      compare view: two aligned panes, one per contender; editing, » / «, wand, saving
     preview.py       what the preview window shows: viewer / compare switch, and the unsaved-changes guard
