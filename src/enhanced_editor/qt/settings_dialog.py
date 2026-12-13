@@ -29,6 +29,25 @@ sName="Lydia"
 Spell = 0x12FCD~Skyrim.esm|ActorTypeNPC
 """
 
+class SizeBox(QSpinBox):
+    """Points, 0 showing as "Default". The arrows step from Default straight to the smallest size and back, and
+    a typed size counts once it is complete (Enter or leaving the field), so "14" never passes through 1."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setRange(0, SIZE_RANGE[1])
+        self.setKeyboardTracking(False)
+
+    def stepBy(self, steps: int) -> None:  # noqa: N802
+        value = self.value()
+        if value == 0 and steps > 0:
+            self.setValue(SIZE_RANGE[0])
+        elif value > 0 and value + steps < SIZE_RANGE[0]:
+            self.setValue(0)
+        else:
+            super().stepBy(steps)
+
+
 THEMES = [("auto", "Auto (follow the MO2 style)"), ("dark", "Dark"), ("light", "Light")]
 INDENTS = [("auto", "Auto (what the file uses)"), ("tab", "Tab"), ("2", "2 spaces"), ("4", "4 spaces")]
 
@@ -53,15 +72,13 @@ class SettingsDialog(QDialog):
         self.setWindowTitle(self.tr("Enhanced Editor settings"))
         self._put = put
         self._initial = {key: self._read(get, key) for key in DEFAULTS}
-        self._last_size = 0
 
         # ---- font
         self.family = QComboBox(self)
         self.family.setMinimumContentsLength(24)
         self.all_fonts = QCheckBox(self.tr("Show all fonts"), self)
         self.all_fonts.setToolTip(self.tr("Not only the monospaced ones"))
-        self.size = QSpinBox(self)
-        self.size.setRange(0, SIZE_RANGE[1])
+        self.size = SizeBox(self)
         self.size.setSpecialValueText(self.tr("Default"))
         self.size.setSuffix(" pt")
         family_row = QHBoxLayout()
@@ -164,8 +181,7 @@ class SettingsDialog(QDialog):
         self.all_fonts.blockSignals(False)
         self._fill_families(selected=family)
         size = int(values["font_size"] or 0)
-        self._last_size = size if size == 0 else max(SIZE_RANGE[0], size)
-        self.size.setValue(self._last_size)
+        self.size.setValue(size if size == 0 else max(SIZE_RANGE[0], size))
         self._pick(self.theme, str(values["theme"]))
         self.wrap.setChecked(bool(values["wrap_lines"]))
         self._pick(self.indent, str(values["indent"]))
@@ -197,13 +213,9 @@ class SettingsDialog(QDialog):
 
     @safe
     def _size_changed(self, value: int) -> None:
-        # 1 to 5 pt is never wanted: one step from Default goes straight to the smallest size, and back
-        if 0 < value < SIZE_RANGE[0]:
-            value = SIZE_RANGE[0] if self._last_size == 0 else 0
-            self.size.blockSignals(True)
-            self.size.setValue(value)
-            self.size.blockSignals(False)
-        self._last_size = value
+        if 0 < value < SIZE_RANGE[0]:   # typed 1 to 5: the smallest size
+            self.size.setValue(SIZE_RANGE[0])   # comes back here with that
+            return
         self._update_sample()
 
     def values(self) -> dict[str, object]:

@@ -175,6 +175,22 @@ class DialogTests(unittest.TestCase):
         d.size.stepDown()
         self.assertEqual(d.size.value(), 0)
 
+    def test_typing_a_size_is_taken_whole(self):
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtTest import QTest
+        d = self.dialog
+        d.show()
+        d.size.setFocus()
+        d.size.selectAll()
+        QTest.keyClicks(d.size, "14")
+        QTest.keyClick(d.size, Qt.Key.Key_Return)
+        self.assertEqual(d.size.value(), 14)
+        d.size.selectAll()
+        QTest.keyClicks(d.size, "3")
+        QTest.keyClick(d.size, Qt.Key.Key_Return)
+        self.assertEqual(d.size.value(), 6)    # too small: the smallest size
+        d.close()
+
     def test_the_sample_shows_the_picked_font(self):
         d = self.dialog
         d.family.setCurrentIndex(d.family.findData(_mono()))

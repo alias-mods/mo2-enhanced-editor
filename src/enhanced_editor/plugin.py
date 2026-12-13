@@ -55,8 +55,9 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         organizer.onUserInterfaceInitialized(self._on_ui_ready)
         try:
             organizer.onPluginSettingChanged(self._on_setting_changed)   # edits in Settings > Plugins
-        except Exception:
-            log.exception("enhanced editor: cannot follow setting changes; a new font shows after a restart")
+        except Exception as e:   # MO2's log keeps no traceback: put the error in the line
+            log.exception(f"enhanced editor: cannot follow setting changes ({e!r}); a new font shows after a "
+                          "restart")
         self._apply_font()
         LanguageButton.settings_opener = self.open_settings
         return True
@@ -123,10 +124,13 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         except Exception:
             log.exception("enhanced editor: could not apply the font setting")
 
-    @safe
-    def _on_setting_changed(self, plugin: str, key: str, _old, _new) -> None:
-        if plugin == NAME and key in FONT_KEYS:
-            self._apply_font()
+    def _on_setting_changed(self, plugin: str, key: str, old, new) -> None:
+        # not @safe: MO2 checks that the callback takes exactly these four arguments, and a wrapper hides them
+        try:
+            if plugin == NAME and key in FONT_KEYS:
+                self._apply_font()
+        except Exception:
+            log.exception("enhanced editor: setting change not applied")
 
     # ------------------------------------------------------------------ IPluginPreview
 

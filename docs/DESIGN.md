@@ -143,7 +143,7 @@ Navigation (all views, the preview included):
   beats `setFont`, so the font goes in as a rule in the widget's own stylesheet (that beats the application's),
   appended to whatever the widget had and removed again when both settings are back at their defaults. One
   `FontManager` tracks every view and MO2 editor we attach to and re-applies on a change (the settings dialog,
-  or `onPluginSettingChanged` for edits in Settings → Plugins).
+  or `onPluginSettingChanged` for edits in Settings → Plugins). mobase checks that callback's argument count, so it must be a plain four-argument method, not one wrapped by `@safe`. Checked in MO2 2.5.2 with vs15 Dark: the Tools entry and the language menu entry open the page, Consolas 14 pt shows in the preview over the style's font, and an open preview follows the change back to the defaults.
 - Token classes: comment, section/table, key, string, number, boolean/null, punctuation, form ID, plugin name,
   log levels (error, warning, info, debug), timestamp.
 
