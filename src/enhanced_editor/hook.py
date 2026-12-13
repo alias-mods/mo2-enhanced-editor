@@ -11,6 +11,10 @@ bar below the tabs; the file name comes from the tab.
 
 Both get the font setting (`qt/fonts.py`) when one is set; with the defaults their font is left as MO2 has it.
 
+Each kind of editor can be turned off (`editor_kind`, the hook's `enabled(kind)`): an editor of a kind that is off
+is left as MO2 made it, and is looked at again the next time it gets focus, so turning a kind back on needs no
+restart.
+
 No application-wide event filter (every event of MO2 would pass through Python): editors are found when a
 window gets focus and when focus moves into an editor.
 """
@@ -49,6 +53,11 @@ Resolver = Callable[[str | None, str], "tuple[Detection, Detection]"]
 # remember(path, language or None)
 Rememberer = Callable[[str, str | None], None]
 
+# the kinds of MO2 editor, each with its own on/off setting
+MOD_INFO_TEXT = "mod_info_text"   # Mod Info dialog, Text Files tab (TextEditor "textFileEditor")
+MOD_INFO_INI = "mod_info_ini"     # Mod Info dialog, INI Files tab (TextEditor "iniFileEditor")
+INI_EDITOR = "ini_editor"         # Tools > INI Editor (a QTextEdit per tab in MOBase::TextViewer)
+
 
 def _class(obj: QObject) -> str:
     return obj.metaObject().className()
@@ -61,6 +70,13 @@ def is_mo2_editor(widget: QObject | None) -> bool:
     if isinstance(widget, QTextEdit) and _class(widget) == "QTextEdit":   # not a QTextBrowser or a subclass
         return _class(widget.window()).split("::")[-1] == VIEWER_CLASS
     return False
+
+
+def editor_kind(widget: QObject) -> str:
+    """Which of MO2's editors this is (call on a widget `is_mo2_editor` accepts)."""
+    if isinstance(widget, QTextEdit):
+        return INI_EDITOR
+    return MOD_INFO_INI if "ini" in widget.objectName().lower() else MOD_INFO_TEXT
 
 
 def _tabs_of(widget: QWidget) -> QTabWidget | None:
@@ -98,9 +114,11 @@ def _color(value) -> QColor | None:
 
 class EditorHook(QObject):
     def __init__(self, resolve: Resolver, remember: Rememberer, theme: Callable[[], str],
-                 keys: Callable[[], KeyConfig], parent: QObject | None = None):
+                 keys: Callable[[], KeyConfig], parent: QObject | None = None,
+                 enabled: Callable[[str], bool] | None = None):
         super().__init__(parent)
         self.resolve, self.remember, self.theme, self.keys = resolve, remember, theme, keys
+        self.enabled = enabled or (lambda _kind: True)
         self._installed = False
 
     def install(self) -> None:
@@ -118,8 +136,15 @@ class EditorHook(QObject):
 
     @safe
     def _on_focus(self, _old: QWidget | None, new: QWidget | None) -> None:
-        if is_mo2_editor(new) and not new.property(MARK):
+        if is_mo2_editor(new) and not new.property(MARK) and self._wanted(new):
             self.attach(new)
+
+    def _wanted(self, editor: Editor) -> bool:
+        try:
+            return bool(self.enabled(editor_kind(editor)))
+        except Exception:
+            log.exception("enhanced editor: could not read the editor settings")
+            return False
 
     def scan_all(self) -> None:
         try:
@@ -130,7 +155,7 @@ class EditorHook(QObject):
                     else (QPlainTextEdit,)
                 for kind in kinds:
                     for editor in top.findChildren(kind):
-                        if is_mo2_editor(editor) and not editor.property(MARK):
+                        if is_mo2_editor(editor) and not editor.property(MARK) and self._wanted(editor):
                             self.attach(editor)
         except Exception:
             log.exception("enhanced editor: scanning for MO2 editors failed")
@@ -195,7 +220,8 @@ class _Attachment(QObject):
             for h in self._theirs:  # put MO2's highlighter back
                 h.setDocument(doc)
             raise
-        log.debug(f"enhanced editor: shortcuts on, find bar: {self.find_bar is not None}")
+        log.debug(f"enhanced editor: shortcuts on, find bar: {self.find_bar is not None}, "
+                  f"kind: {editor_kind(editor)} ({editor.objectName() or 'no name'})")
         if self.tabs is not None:
             log.debug(f"enhanced editor: attached to an INI Editor tab ({self._tab_path}, "
                       f"button in the tab corner: {self._in_toolbar})")

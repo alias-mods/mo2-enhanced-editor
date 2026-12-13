@@ -254,6 +254,10 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
                             on_language=lambda language: self._remember(path, language), keys=self._keys(),
                             compare=compare_with)
 
+    def _editor_enabled(self, kind: str) -> bool:
+        """MO2's editors of this kind (hook.MOD_INFO_TEXT, MOD_INFO_INI, INI_EDITOR) get highlighting."""
+        return bool(self._setting("highlight_mo2_editors")) and bool(self._setting(f"highlight_{kind}"))
+
     def _keys(self) -> KeyConfig:
         return KeyConfig.from_settings(self._setting)
 
@@ -264,9 +268,10 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
 
     def _on_ui_ready(self, main_window) -> None:
         try:
-            if self._setting("highlight_mo2_editors"):
-                self._hook = EditorHook(self._resolve, self._remember, self._theme, self._keys, parent=main_window)
-                self._hook.install()
+            # always installed: each kind of editor is checked against its setting when it gets focus
+            self._hook = EditorHook(self._resolve, self._remember, self._theme, self._keys, parent=main_window,
+                                    enabled=self._editor_enabled)
+            self._hook.install()
         except Exception:
             log.exception("enhanced editor: could not hook MO2's editors")
         try:

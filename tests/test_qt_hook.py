@@ -280,3 +280,65 @@ class IniEditorHookTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(QApplication is None, "PyQt6 is not installed")
+class EditorKindTests(unittest.TestCase):
+    """Each kind of MO2 editor can be turned off; a kind turned off is left as MO2 made it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from enhanced_editor.hook import INI_EDITOR, MOD_INFO_INI, MOD_INFO_TEXT
+        self.kinds = (MOD_INFO_TEXT, MOD_INFO_INI, INI_EDITOR)
+        self.on = {kind: True for kind in self.kinds}
+        self.window = QWidget()
+        layout = QVBoxLayout(self.window)
+        self.text_editor = TextEditor(self.window)
+        self.text_editor.setObjectName("textFileEditor")
+        self.ini_editor = TextEditor(self.window)
+        self.ini_editor.setObjectName("iniFileEditor")
+        layout.addWidget(self.text_editor)
+        layout.addWidget(self.ini_editor)
+        self.window.show()
+        self.viewer = TextViewer([("Skyrim.ini", "[General]\n")])
+        self.viewer.show()
+        self.hook = EditorHook(lambda path, text: (detect(text, path or ""),) * 2, lambda path, language: None,
+                               lambda: "dark", lambda: KeyConfig.from_settings(lambda k: None),
+                               enabled=lambda kind: self.on[kind])
+
+    def tearDown(self):
+        for w in (self.window, self.viewer):
+            w.close()
+            w.deleteLater()
+        QApplication.processEvents()
+
+    def attached(self):
+        return [bool(e.document().findChildren(Highlighter))
+                for e in (self.text_editor, self.ini_editor, self.viewer.editors[0])]
+
+    def test_kinds_are_told_apart(self):
+        from enhanced_editor.hook import editor_kind
+        self.assertEqual([editor_kind(e) for e in (self.text_editor, self.ini_editor, self.viewer.editors[0])],
+                         list(self.kinds))
+
+    def test_a_kind_turned_off_is_left_alone(self):
+        self.on[self.kinds[1]] = False          # the Mod Info dialog's INI Files tab
+        self.hook.scan_all()
+        self.assertEqual(self.attached(), [True, False, True])
+        self.assertFalse(self.ini_editor.property("enhancedEditorAttached"))
+
+    def test_turning_a_kind_back_on_needs_no_restart(self):
+        self.on = {kind: False for kind in self.kinds}
+        self.hook.scan_all()
+        self.assertEqual(self.attached(), [False, False, False])
+        self.on[self.kinds[2]] = True
+        self.hook.scan_all()                    # what focusing a window does
+        self.assertEqual(self.attached(), [False, False, True])
+
+    def test_a_failing_setting_read_leaves_the_editor_alone(self):
+        self.hook.enabled = lambda kind: 1 / 0
+        self.hook.scan_all()
+        self.assertEqual(self.attached(), [False, False, False])

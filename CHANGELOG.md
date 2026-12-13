@@ -11,6 +11,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   table, the Preview Base offer). MO2's Settings > Plugins list shows the same values. New settings `font_family` and `font_size` set the
   editor font in the preview, the compare view and MO2's own editors, over the MO2 style's font, and open views
   follow a change at once. Both default to the font each view has today.
+- MO2's editors can be turned off one by one (Mod Info Text Files tab, Mod Info INI Files tab, INI Editor;
+  settings `highlight_mod_info_text`, `highlight_mod_info_ini`, `highlight_ini_editor`). An editor turned off
+  stays as MO2 made it. These and `highlight_mo2_editors` now apply to editors opened afterwards, without a
+  restart.
 
 ## [1.0.0] - 2026-12-07
 

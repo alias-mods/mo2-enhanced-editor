@@ -226,6 +226,20 @@ class DialogTests(unittest.TestCase):
         d.defaults_button.click()
         self.assertEqual(d.values(), DEFAULTS)
 
+    def test_editor_kinds_follow_the_main_switch(self):
+        d = SettingsDialog({"highlight_mo2_editors": False, "highlight_ini_editor": False}.get,
+                           self.written.__setitem__)
+        boxes = d.mo2_kinds
+        self.assertTrue(all(not box.isEnabled() for box in boxes.values()))
+        self.assertFalse(boxes["highlight_ini_editor"].isChecked())
+        self.assertTrue(boxes["highlight_mod_info_text"].isChecked())
+        d.mo2_editors.setChecked(True)
+        self.assertTrue(all(box.isEnabled() for box in boxes.values()))
+        boxes["highlight_mod_info_ini"].setChecked(False)
+        d.accept()
+        self.assertEqual(self.written, {"highlight_mo2_editors": True, "highlight_mod_info_ini": False})
+        d.deleteLater()
+
     def test_every_setting_is_on_the_page(self):
         from enhanced_editor.qt.keys import ACTIONS
         from enhanced_editor.qt.settings_dialog import DESCRIPTIONS

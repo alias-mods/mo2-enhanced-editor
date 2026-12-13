@@ -39,7 +39,8 @@ file preview window, and the INI Editor.
 - **Light and dark** palettes, matched to your MO2 style automatically.
 - **MO2's own editors** get the same highlighting, language menu, find bar and shortcuts: the Mod Info
   dialog's Text Files and INI Files tabs, and the INI Editor (Tools → Tool Plugins → INI Editor, when its
-  "use an external editor" setting is off). MO2 still does the saving there.
+  "use an external editor" setting is off). MO2 still does the saving there. Each of the three can be turned
+  off on the settings page (Editing tab), to keep MO2's plain editor there.
 - **Edit and save** right in the preview window: **Edit** unlocks the text, with the same shortcuts, and the
   preview asks before closing if anything is unsaved.
   **Save** (Ctrl+S) writes it where it is, keeping its encoding and line endings. **Save in new mod…** puts a

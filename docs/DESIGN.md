@@ -46,7 +46,12 @@ Found in MO2 2.5.2's `ModOrganizer.exe` (RTTI and meta-object strings):
   reruns when the path field changes or the whole document is replaced (MO2 loads with `setPlainText`).
   Choices are shared with the preview window (same file key).
 - Widget tree seen in 2.5.2 (`textFileEditor`): `QWidget` > `TextEditorToolbar` (3 `QToolButton`, `QLineEdit`)
-  + `TextEditor` (viewport, scroll bars, `TextEditorLineNumbers`). The Text Files and INI Files tabs each have one.
+  + `TextEditor` (viewport, scroll bars, `TextEditorLineNumbers`). The Text Files and INI Files tabs each have one;
+  the INI Files tab's is named `iniFileEditor` (checked live), which is how `hook.editor_kind` tells them apart.
+- Each kind of editor has its own on/off setting. The hook is always installed and asks `enabled(kind)` when an
+  editor gets focus; one that is off is not marked, so turning its kind back on takes effect at its next focus.
+  Checked live: with the INI Files tab off, the Mod Info dialog's INI tab stays MO2's plain editor and the Text
+  Files tab is still highlighted, no restart.
 - **INI Editor** (`MOBase::TextViewer`, uibase): a dialog with a description label, the `editorTabs` tab widget
   (one `QTextEdit` per file, tab text = file name) and a Show Whitespace check box. It saves with its own Ctrl+S
   through an event filter on each editor, which we leave alone (not one of our bindings). There is no toolbar
@@ -169,7 +174,10 @@ records, a clash is flagged, Esc closes without writing, a pattern still being t
 |---|---|---|
 | `font_family` | empty | Editor font. Empty: the system monospace font in our views, MO2's font in its editors |
 | `font_size` | 0 | Points (6 to 40), 0 for the default |
-| `highlight_mo2_editors` | true | Attach to MO2's Mod Info editors and the INI Editor (restart to apply) |
+| `highlight_mo2_editors` | true | Attach to MO2's own editors at all (no restart: checked when an editor gets focus) |
+| `highlight_mod_info_text` | true | ... the Mod Info dialog's Text Files tab (`TextEditor` named `textFileEditor`) |
+| `highlight_mod_info_ini` | true | ... the Mod Info dialog's INI Files tab (`TextEditor` named `iniFileEditor`) |
+| `highlight_ini_editor` | true | ... the INI Editor's tabs |
 | `theme` | auto | auto / light / dark |
 | `wrap_lines` | false | Default wrap state |
 | `max_highlight_kb` | 1024 | Above this, show plain text |
