@@ -4,6 +4,22 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+### Added
+- Papyrus script sources (`.psc`): highlighting for keywords, types, functions, properties, strings and all three
+  comment forms (`;`, `;/ /;`, `{ }`), including Fallout 4's extra keywords. Works in the preview window (also
+  inside BSAs), the compare view and, by content, for scripts saved as `.txt`. Ctrl+/ comments with `;`.
+- File types: Settings page > Files has a checkbox for each type the preview window opens with Enhanced Editor
+  (txt, ini, cfg, json, toml, psc, log), all on by default. Untick one to leave it to MO2's own preview. New
+  setting `preview_types_off`.
+
+### Removed
+- The question at startup about taking files over from MO2's Preview Base plugin, and its setting
+  `offer_preview_base_setup`. The plugin works for all its file types right after installing. Preview Base's
+  settings are no longer changed, except on the rare drive where MO2 loads it first. Types that 1.0 or 1.1 put on
+  its `blacklisted_extensions` stay there until you untick them here.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added

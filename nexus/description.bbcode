@@ -3,7 +3,7 @@ Syntax highlighting and small IDE comforts for the text views inside Mod Organiz
 
 [size=4][font=Courier New][b]Features[/b][/font][/size]
 [list]
-[*]Highlighting for [b]JSON, TOML, INI and log files[/b], plus a mode for [b]SPID / KID / BOS[/b] distribution INIs[/*]
+[*]Highlighting for [b]JSON, TOML, INI, Papyrus scripts (.psc) and log files[/b], plus a mode for [b]SPID / KID / BOS[/b] distribution INIs[/*]
 [*][b]Content detection[/b]: .txt and .log files are recognised by what they contain, not only by extension[/*]
 [*][b]Language selector[/b] in the top-right corner for when detection guesses wrong, remembered per file[/*]
 [*][b]Line numbers[/b] and optional [b]line wrap[/b] (off by default)[/*]
@@ -13,7 +13,7 @@ Syntax highlighting and small IDE comforts for the text views inside Mod Organiz
 [*][b]Edit and save in the preview[/b]: Edit unlocks the text; Save writes it where it is (encoding and line endings kept), Save in new mod puts a copy in a new mod placed right above the current winner. The preview asks before closing with unsaved changes.[/*]
 [*][b]Merge wand[/b] (INI, TOML) in the compare view: take the updated file's layout and keep your values, with a report of what was kept, new or dropped. » / « copy single changes across.[/*]
 [*][b]MO2's own editors[/b] get the highlighting and shortcuts too: the Mod Info dialog's Text Files and INI Files tabs, and the built-in INI Editor[/*]
-[*][b]Settings page[/b] (Tools > Tool Plugins > Enhanced Editor settings, or the bottom of the language menu): pick the editor font and size, set shortcuts by pressing the keys (clashes are flagged), and choose where the plugin works with a checkbox each for the Data tab preview, the Mod Info dialog's Text Files and INI Files tabs, and the INI Editor[/*]
+[*][b]Settings page[/b] (Tools > Tool Plugins > Enhanced Editor settings, or the bottom of the language menu): pick the editor font and size, set shortcuts by pressing the keys (clashes are flagged), and choose where the plugin works with a checkbox each for the Data tab preview, the Mod Info dialog's Text Files and INI Files tabs, and the INI Editor, and for each file type the preview opens[/*]
 [/list]
 It never changes a file on its own: highlighting is display-only, files are written only when you press Save, and MO2 still does the saving in its own editors.
 
@@ -24,13 +24,13 @@ Mod Organizer 2 [b]2.5.x[/b]. No other dependencies.
 [list=1]
 [*]Extract the archive into your MO2 folder, so that you get [i]MO2/plugins/enhanced_editor/[/i]. Don't install it with MO2's mod installer: plugins are not mods.[/*]
 [*]Restart MO2.[/*]
-[*]On first start it asks whether it may take over previews of txt, ini, json, toml, log and cfg files from MO2's built-in Preview Base plugin. Say yes and restart MO2 once. (It adds them to Settings > Plugins > Preview Base > blacklisted_extensions, where you can undo it.)[/*]
 [/list]
+It opens all its file types in the preview window from then on. To leave some to MO2's own preview, untick them in Tools > Tool Plugins > Enhanced Editor settings > Files.
 [size=4][font=Courier New][b]Uninstall[/b][/font][/size]
 Delete [i]MO2/plugins/enhanced_editor/[/i].
 
 [size=4][font=Courier New][b]Keywords[/b][/font][/size]
-[size=2]MO2 plugin, syntax highlighting, text editor, INI editor, QoL, quality of life, diff, compare files, side by side, file conflicts, conflict resolution, merge, INI merge, auto merge, keep my settings, update mod settings, preview, BSA preview, save in new mod, line numbers, find, go to line, keyboard shortcuts, settings page, custom font, dark mode, log viewer, SKSE log, JSON, TOML, SPID, KID, BOS, FormID[/size]
+[size=2]MO2 plugin, syntax highlighting, text editor, INI editor, QoL, quality of life, diff, compare files, side by side, file conflicts, conflict resolution, merge, INI merge, auto merge, keep my settings, update mod settings, preview, BSA preview, save in new mod, line numbers, find, go to line, keyboard shortcuts, settings page, custom font, dark mode, log viewer, SKSE log, Papyrus, psc, script source, JSON, TOML, SPID, KID, BOS, FormID[/size]
 
 [size=4][font=Courier New][b]Source[/b][/font][/size]
 GPL-3.0. Source code and issue tracker on GitHub: [url=https://github.com/alias-mods/mo2-enhanced-editor]github.com/alias-mods/mo2-enhanced-editor[/url]

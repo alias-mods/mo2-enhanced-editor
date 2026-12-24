@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, Q
                              QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from ..core.detect import DEFAULT_RULES_TEXT, parse_rules
+from ..core.filetypes import FILE_TYPES, types_off
 from ..core.model import LANGUAGES
 from ..core.themes import palette_for
 from .codeview import CodeView
@@ -57,7 +58,7 @@ DEFAULTS: dict[str, object] = {
     **{f"key_{name}": default for groups in SHORTCUT_GROUPS for name, (default, _) in groups[1].items()},
     "max_highlight_kb": 1024,
     "pattern_rules": DEFAULT_RULES_TEXT,
-    "offer_preview_base_setup": True,
+    "preview_types_off": "",
 }
 DESCRIPTIONS: dict[str, str] = {
     "font_family": "Editor font (empty: the system's monospace font in the preview, MO2's own font in its "
@@ -79,9 +80,9 @@ DESCRIPTIONS: dict[str, str] = {
     "max_highlight_kb": "Files larger than this (KB) open as plain text, unless you pick a language for them. "
                         "0: no limit.",
     "pattern_rules": "File name patterns that force a language, as pattern=language separated by ; (languages: "
-                     "json, toml, ini, spid, log, plain).",
-    "offer_preview_base_setup": "On startup, offer to let this plugin preview the text files Preview Base would "
-                                "otherwise take.",
+                     "json, toml, ini, spid, papyrus, log, plain).",
+    "preview_types_off": "File types the preview window leaves to MO2, separated by commas (types: "
+                         f"{', '.join(FILE_TYPES)}). Empty: Enhanced Editor opens them all.",
 }
 assert DEFAULTS.keys() == DESCRIPTIONS.keys()
 
@@ -416,20 +417,25 @@ class SettingsDialog(QDialog):
         rules_layout.addWidget(rules_note)
         rules_layout.addWidget(self.rules, 1)
 
-        self.offer_preview_base = QCheckBox(self.tr("On startup, offer to take over the text files MO2's Preview "
-                                                    "Base plugin would preview"), page)
-        startup = QGroupBox(self.tr("Startup"), page)
-        startup_layout = QVBoxLayout(startup)
-        startup_layout.addWidget(self.offer_preview_base)
-        startup_note = QLabel(self.tr("Asked once. Preview Base's list: Settings > Plugins > Preview Base > "
-                                      "blacklisted_extensions."), page)
-        startup_note.setWordWrap(True)
-        startup_layout.addWidget(startup_note)
+        self.types = {name: QCheckBox("." + name, page) for name in FILE_TYPES}
+        types_box = QGroupBox(self.tr("File types in the preview window"), page)
+        types_layout = QVBoxLayout(types_box)
+        types_row = QHBoxLayout()
+        for name, box in self.types.items():
+            if len(FILE_TYPES[name]) > 1:
+                box.setToolTip(", ".join("." + e for e in FILE_TYPES[name]))
+            types_row.addWidget(box)
+        types_row.addStretch(1)
+        types_layout.addLayout(types_row)
+        types_note = QLabel(self.tr("Enhanced Editor opens the ticked types. The others are left to MO2's own "
+                                    "preview, which has none for .toml and may need a restart to pick them up."), page)
+        types_note.setWordWrap(True)
+        types_layout.addWidget(types_note)
 
         layout = QVBoxLayout(page)
+        layout.addWidget(types_box)
         layout.addWidget(size_box)
         layout.addWidget(rules_box, 1)
-        layout.addWidget(startup)
         return page
 
     # ------------------------------------------------------------------ reading
@@ -470,7 +476,7 @@ class SettingsDialog(QDialog):
         if want("indent"):
             self._pick(self.indent, str(values["indent"]))
         for key, box in (("auto_indent", self.auto_indent), ("smart_home", self.smart_home),
-                         ("backup_on_save", self.backup), ("offer_preview_base_setup", self.offer_preview_base),
+                         ("backup_on_save", self.backup),
                          *self.editors.items()):
             if want(key):
                 box.setChecked(bool(values[key]))
@@ -479,6 +485,10 @@ class SettingsDialog(QDialog):
                 edit.set_text(str(values[key]))
         if want("max_highlight_kb"):
             self.max_kb.setValue(max(0, min(KB_MAX, int(values["max_highlight_kb"] or 0))))
+        if want("preview_types_off"):
+            off = types_off(str(values["preview_types_off"]))
+            for name, box in self.types.items():
+                box.setChecked(name not in off)
         if want("pattern_rules"):
             self.rules.set_rules(str(values["pattern_rules"]))
         self._update_sample()
@@ -525,13 +535,15 @@ class SettingsDialog(QDialog):
             "backup_on_save": self.backup.isChecked(),
             **{key: box.isChecked() for key, box in self.editors.items()},
             "max_highlight_kb": self.max_kb.value(),
-            "offer_preview_base_setup": self.offer_preview_base.isChecked(),
         }
         for key, edit in self.shortcuts.items():
             text = edit.text()
             before = str(self._initial[key])
             same = (parse_keys(before) or QKeySequence()) == (parse_keys(text) or QKeySequence())
             out[key] = before if same else text      # "ctrl+d" stays as written when it still means Ctrl+D
+        off = [name for name, box in self.types.items() if not box.isChecked()]
+        before = str(self._initial["preview_types_off"])
+        out["preview_types_off"] = before if types_off(before) == off else ",".join(off)
         rules = self.rules.rules()
         before = str(self._initial["pattern_rules"])
         out["pattern_rules"] = before if parse_rules(before) == rules else ";".join(f"{p}={lang}"
@@ -550,7 +562,7 @@ class SettingsDialog(QDialog):
             0: {"font_family", "font_size", "theme", "wrap_lines"},
             1: {"indent", "auto_indent", "smart_home", "backup_on_save", *self.editors},
             2: set(self.shortcuts),
-            3: {"max_highlight_kb", "pattern_rules", "offer_preview_base_setup"},
+            3: {"max_highlight_kb", "pattern_rules", "preview_types_off"},
         }[page]
         self.load(DEFAULTS, keys)
 

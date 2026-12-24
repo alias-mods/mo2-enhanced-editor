@@ -332,14 +332,27 @@ class ShortcutAndFileTabTests(unittest.TestCase):
         d.accept()
         self.assertEqual(self.written, {"pattern_rules": "*_DISTR.ini=spid;*_FLM.ini=spid"})
 
-    def test_size_limit_and_startup_offer(self):
-        d = self.make({"max_highlight_kb": 1024, "offer_preview_base_setup": "false"})
-        self.assertFalse(d.offer_preview_base.isChecked())
+    def test_size_limit(self):
+        d = self.make({"max_highlight_kb": 1024})
         d.max_kb.setValue(0)
         self.assertEqual(d.max_kb.text(), "No limit")
-        d.offer_preview_base.setChecked(True)
         d.accept()
-        self.assertEqual(self.written, {"max_highlight_kb": 0, "offer_preview_base_setup": True})
+        self.assertEqual(self.written, {"max_highlight_kb": 0})
+
+    def test_file_types(self):
+        d = self.make({})
+        self.assertTrue(all(box.isChecked() for box in d.types.values()))   # all on by default
+        d.types["txt"].setChecked(False)
+        d.types["json"].setChecked(False)
+        d.accept()
+        self.assertEqual(self.written, {"preview_types_off": "txt,json"})
+        d.deleteLater()
+        d = self.make({"preview_types_off": " LOG , txt"})
+        self.assertEqual([n for n, box in d.types.items() if not box.isChecked()], ["txt", "log"])
+        self.assertEqual(d.changed(), {})            # written differently: not rewritten
+        d.tabs.setCurrentIndex(3)
+        d.restore_tab_defaults()
+        self.assertEqual(d.changed(), {"preview_types_off": ""})
 
 
 @unittest.skipIf(QApplication is None, "PyQt6 is not installed")

@@ -10,6 +10,7 @@ LANGUAGES: dict[str, str] = {
     "toml": "TOML",
     "ini": "INI",
     "spid": "SPID / KID / BOS",
+    "papyrus": "Papyrus",
     "log": "Log",
     "plain": "Plain text",
 }
@@ -24,6 +25,9 @@ TOKENS: tuple[str, ...] = (
     "number",       # also dates and times in TOML
     "constant",     # true / false / null / NONE
     "punctuation",
+    "keyword",      # Papyrus: Function, If, EndIf, Property ...
+    "type",         # Papyrus: Int, Actor, ObjectReference ...
+    "function",     # Papyrus: a name before (
     "formid",       # 0x00012EB7
     "plugin",       # Skyrim.esm
     "timestamp",

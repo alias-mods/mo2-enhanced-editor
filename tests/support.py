@@ -87,6 +87,28 @@ JSONC = sample("""
     }
     """)
 
+PSC = sample('''
+    ; My quest script
+    ScriptName MyQuest:Main extends Quest Hidden
+    {What it does,
+    ScriptName is not a keyword in here}
+    import Utility
+
+    Actor Property PlayerRef Auto
+    ObjectReference[] akRefs
+    ;/ Function Old()
+    EndFunction /; int iCount = 0x1F
+
+    Auto State Waiting
+        Event OnInit()
+            float fWait = 1.5 ; seconds
+            If (akRefs[0] as Actor).IsDead() && !None
+                Debug.Notification("Dead:\\t\\"" + iCount)
+            EndIf
+        EndEvent
+    EndState
+    ''')
+
 PAPYRUS_LOG = sample("""
     [12/06/2026 - 06:35:12PM] Papyrus log opened (PC-64)
     [12/06/2026 - 06:35:12PM] Update budget: 1.200000ms (Extra tasklet budget: 1.200000ms)

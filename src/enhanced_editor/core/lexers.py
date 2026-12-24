@@ -475,6 +475,94 @@ def lex_log(line: str, state: int = 0) -> tuple[list[Span], int]:
     return spans, 0
 
 
+# ------------------------------------------------------------------------------------------- Papyrus
+# Skyrim's script language, plus the words Fallout 4 added. Case-insensitive.
+# State: 0 normal, 1 inside a ;/ /; comment, 2 inside a { } documentation comment.
+
+_P_KEYWORDS = frozenset("""
+    scriptname extends import hidden conditional native global auto autoreadonly
+    function endfunction event endevent state endstate property endproperty
+    if elseif else endif while endwhile return new as
+    is const mandatory
+    """.split())
+# Fallout 4 words that are ordinary names in Skyrim scripts ("Group = 0"): keywords only where they open or
+# close a block
+_P_LINE_KEYWORD = re.compile(r"\s*(?:(?:group|struct|customevent)\s+[a-z_]|end(?:group|struct)\s*(?:[;{]|$))", re.I)
+_P_CONSTANTS = frozenset("true false none self parent".split())
+_P_TYPES = frozenset("bool int float string var".split())
+_P_BEFORE_TYPE = frozenset("extends import as is new".split())     # the next word is a type
+_P_BEFORE_TITLE = frozenset("scriptname state group struct".split())  # the next word names a block
+
+_P_TOKEN = re.compile(
+    r'(?P<string>"(?:\\.|[^"\\])*(?:"|\\?$))'                    # unterminated: to the end of the line
+    r"|(?P<number>0[xX][0-9A-Fa-f]+|\d+(?:\.\d+)?)"
+    r"|(?P<word>[A-Za-z_]\w*(?::[A-Za-z_]\w*)*)"                   # Namespace:Script is Fallout 4
+    r"|(?P<punctuation>[()\[\],.=+\-*/%!<>&|\\]+)")
+_P_ESC = re.compile(r'\\[nt"\\]')
+_P_CALL = re.compile(r"\s*\(")
+_P_DECLARED = re.compile(r"\s*\[\s*\]|\s+([A-Za-z_]\w*)")       # Actor[] or Actor akTarget
+
+
+def _papyrus_word(line: str, m: re.Match, previous: str, first: bool) -> str | None:
+    word = m.group().lower()
+    if previous in _P_BEFORE_TITLE:
+        return "section"
+    if word in _P_KEYWORDS or (first and _P_LINE_KEYWORD.match(line)):
+        return "keyword"
+    if word in _P_CONSTANTS:
+        return "constant"
+    if word in _P_TYPES or previous in _P_BEFORE_TYPE:
+        return "type"
+    if previous == "property":
+        return "key"
+    if _P_CALL.match(line, m.end()):
+        return "function"
+    # two names in a row are always a declaration: Type name, Type Property, Type Function
+    if (d := _P_DECLARED.match(line, m.end())) and (d.group(1) or "").lower() not in ("as", "is"):
+        return "type"
+    return None
+
+
+def lex_papyrus(line: str, state: int = 0) -> tuple[list[Span], int]:
+    spans: list[Span] = []
+    pos, n = 0, len(line)
+    previous, first = "", True   # the word before, when only spaces lie between; is this the line's first word?
+    while pos < n or state:
+        if state:
+            close = "/;" if state == 1 else "}"
+            end = line.find(close, pos)
+            stop = n if end < 0 else end + len(close)
+            if stop > pos:
+                spans.append(Span(pos, stop - pos, "comment"))
+            if end < 0:
+                return spans, state
+            pos, state = stop, 0
+        elif line.startswith(";/", pos) or line[pos] == "{":
+            state = 1 if line[pos] == ";" else 2
+            width = 2 if state == 1 else 1
+            spans.append(Span(pos, width, "comment"))
+            pos += width
+        elif line[pos] == ";":
+            spans.append(Span(pos, n - pos, "comment"))
+            break
+        elif m := _P_TOKEN.match(line, pos):
+            kind = m.lastgroup
+            if kind == "word":
+                token = _papyrus_word(line, m, previous, first)
+                previous, first = m.group().lower() if token == "keyword" else "", False
+            else:
+                token, previous = kind, ""
+                first = False
+            if token:
+                spans.append(Span(pos, m.end() - pos, token))
+            if kind == "string":
+                _esc(spans, line, _P_ESC, pos + 1, m.end())
+            pos = m.end()
+        else:
+            pos += 1
+    return spans, 0
+
+
 # ---------------------------------------------------------------------------------------------------
 
 LEXERS: dict[str, Lexer] = {
@@ -482,6 +570,7 @@ LEXERS: dict[str, Lexer] = {
     "toml": lex_toml,
     "ini": lex_ini,
     "spid": lex_spid,
+    "papyrus": lex_papyrus,
     "log": lex_log,
     "plain": lex_plain,
 }

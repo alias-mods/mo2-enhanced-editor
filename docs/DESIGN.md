@@ -21,7 +21,7 @@ Status: 1.1.0, milestones 1 to 6 done, plus the settings page. Target: MO2 2.5.x
 
 | View | Owner | Hook |
 |---|---|---|
-| File preview (double-click in the Data tab, Conflicts tab, file tree) | Preview plugins (`IPluginPreview`) | **Official API.** We register a preview plugin for our extensions. Preview Base must not claim them (its `blacklisted_extensions` setting); the plugin offers to set that on first start. |
+| File preview (double-click in the Data tab, Conflicts tab, file tree) | Preview plugins (`IPluginPreview`) | **Official API.** We register a preview plugin for our extensions. Preview Base claims most of them too, but registers after us, so MO2 picks us (see milestone 8). |
 | Mod Info → Textfiles / INI-Files tabs | MO2's `TextEditor` (a `QPlainTextEdit` subclass) | **Widget watcher.** No application-wide event filter (every MO2 event would pass through Python): on `focusWindowChanged` the hook scans visible windows for `TextEditor` instances, and `focusChanged` catches one that gets focus. |
 | Tools → INI Editor | `inieditor.dll` opens uibase's `MOBase::TextViewer` | **Same watcher.** One plain `QTextEdit` per file in a `QTabWidget` named `editorTabs` (see below). Only when the INI Editor's `external` setting is off; with it on, files open in the system editor. |
 | Bottom log pane | MO2 | Out of scope: it is a list view and already colour-coded. |
@@ -75,16 +75,17 @@ Found in MO2 2.5.2's `ModOrganizer.exe` (RTTI and meta-object strings):
 
 ### Highlighting
 
-Languages: **JSON, TOML, INI, LOG**, plus **SPID/KID/BOS distribution INI** (`*_DISTR.ini`, `*_KID.ini`,
+Languages: **JSON, TOML, INI, Papyrus, LOG**, plus **SPID/KID/BOS distribution INI** (`*_DISTR.ini`, `*_KID.ini`,
 `*_SWAP.ini`). That mode highlights `0x…` form IDs, `~Plugin.esp`, `|` field separators, filter syntax and
 `EditorID`s.
 
 Detection order:
 1. A per-file manual choice saved earlier (see Language selector).
 2. A user pattern rule (for example `*_DISTR.ini` → SPID).
-3. Extension: `.json` → JSON, `.toml` → TOML, `.ini` → INI.
+3. Extension: `.json` → JSON, `.toml` → TOML, `.ini` → INI, `.psc` → Papyrus.
 4. Content sniffing for `.txt`, `.log`, `.cfg` and anything else:
    - JSON: the text parses with `json`, or starts with `{`/`[` and parses as JSON with comments.
+   - Papyrus: a `ScriptName Foo extends Bar` line.
    - TOML: `[[table]]`, quoted keys or values, arrays, `key = "..."`.
    - INI: `[Section]` headers, `key=value` lines, `;` comments.
    - LOG: timestamps or `[ERROR]`/`WARN`/`INFO` level markers on most of the first lines.
@@ -98,7 +99,7 @@ selector. A Python `highlightBlock` on a huge log is slow.
 ### Language selector
 
 - A small button in the editor's **top-right corner** showing the current mode, for example `INI (auto)`.
-  Clicking it opens a menu: Auto, JSON, TOML, INI, SPID/KID, LOG, Plain.
+  Clicking it opens a menu: Auto, JSON, TOML, INI, SPID/KID, Papyrus, LOG, Plain.
 - Mod Info editor: the plugin adds it to `TextEditorToolbar`'s layout when it finds the toolbar, otherwise it
   floats it over the editor viewport's top-right corner (repositioned on resize, faint until hovered). Preview:
   part of our own layout.
@@ -126,7 +127,7 @@ Editing (editable views only):
 | Default | Action |
 |---|---|
 | Tab / Shift+Tab | Indent / outdent the line or every selected line. Tab without a selection inserts an indent. |
-| Ctrl+/ | Toggle comment. INI `;` (or `#` if the file already uses `#`), TOML `#`, JSON: none. If all selected lines are commented it uncomments, otherwise it comments, aligned to the indentation. |
+| Ctrl+/ | Toggle comment. INI `;` (or `#` if the file already uses `#`), Papyrus `;`, TOML `#`, JSON: none. If all selected lines are commented it uncomments, otherwise it comments, aligned to the indentation. |
 | Enter | Keep the current indentation |
 | Ctrl+D | Duplicate line or selection |
 | Alt+Up / Alt+Down | Move line or selection |
@@ -198,7 +199,7 @@ records, a clash is flagged, Esc closes without writing, a pattern still being t
 src/enhanced_editor/
   __init__.py        createPlugins(), imports mobase lazily so the core tests run without MO2
   version.py         VERSION, the single source of truth (read by tools/build_release.py)
-  plugin.py          the MO2 plugin (an IPluginPreview): settings, previews, Preview Base offer; and
+  plugin.py          the MO2 plugin (an IPluginPreview): settings, previews, file types; and
                      SettingsTool, the Tools menu entry that opens the settings page
   core/              pure Python, unit-tested
     model.py         language ids, token classes, Span, UTF-16 offset conversion for Qt
@@ -209,6 +210,7 @@ src/enhanced_editor/
     store.py         per-file choices (JSON in MO2's plugin data folder), file keys inside mods
     textio.py        bytes to text (BOMs, UTF-8, Windows-1252), size limit
     saving.py        text back to bytes as read, atomic writes, mod names, where a new mod goes
+    filetypes.py     the preview's file types and their setting, edits to Preview Base's blacklist
     merge.py         merge by key for INI / TOML (the compare view's wand)
     diff.py          aligned line diff with character spans, change summary
   qt/                PyQt6 widgets, no mobase
@@ -238,7 +240,7 @@ src/enhanced_editor/
 2. **Preview plugin:** official API, our own viewer with gutter, selector, wrap, find. Lowest risk. **Done.**
    Checked in MO2 2.5.2 (portable, vs15 Dark style) on a KID file (filename rule), EngineFixes.toml and an
    SKSE plugin log: highlighting, language menu with per-file memory, find with all matches, line numbers,
-   dark palette picked from the style. On first start the plugin offers to add its extensions to Preview Base's
+   dark palette picked from the style. Until 1.2.0 (see 8), on first start the plugin offered to add its extensions to Preview Base's
    `blacklisted_extensions` (MO2 hands an extension to whichever plugin registered first, so Preview Base
    would win). MO2's Python log bridge ignores `%` arguments: log with f-strings.
 3. **Editor hook:** attach to the Mod Info tabs, replace MO2's highlighter, selector in the toolbar or floating.
@@ -324,6 +326,20 @@ src/enhanced_editor/
    files in an external editor. A light style was checked in offscreen renders (Fusion, white base): the auto
    palette turns light in the preview, the compare view and the INI Editor; palette contrast is unit-tested.
    Version 1.0.0, release zip built by `tools/build_release.py`.
+7. **Papyrus (`.psc`), 1.2.0.** **Done.** `lex_papyrus` carries `;/ /;` and `{ }` comments across lines. Two names in
+   a row are a declaration, so the first is a type. Fallout 4's `Group`, `Struct` and `CustomEvent` count as
+   keywords only where they open or close a block: Skyrim scripts use `Group` as a variable. Checked on a real
+   mod list: 5,208 scripts, 370,680 lines, about 6 us per line, all recognised by content alone, block keywords
+   balanced in every file apart from `native` events, which have no `EndEvent`. The preview was checked in
+   MO2 2.5.2.
+8. **No startup question, file type choice, 1.2.0.** 1.0 and 1.1 asked to put our types on Preview Base's
+   `blacklisted_extensions`, on the assumption that it registers first. It does not. MO2 2.5.2 walks its plugins
+   folder in directory order (by name on NTFS) and the Python proxy registers every Python plugin while
+   `plugin_python.dll` loads, before `preview_base.dll`. `PreviewGenerator` takes the first enabled plugin whose
+   `supportedExtensions()` has the extension, asked on every preview, so `preview_types_off` applies at once.
+   Only where Preview Base is already registered during our `init` (its settings are readable) do we add our
+   types to its blacklist, silently. Unticking a type takes it off that blacklist, which 1.0 and 1.1 filled;
+   Preview Base reads it only at startup.
 
 ## Release
 

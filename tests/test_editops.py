@@ -34,6 +34,7 @@ class CommentTests(unittest.TestCase):
     def test_prefix_per_language(self):
         self.assertEqual(comment_prefix("ini"), ";")
         self.assertEqual(comment_prefix("spid"), ";")
+        self.assertEqual(comment_prefix("papyrus", "# a\n# b\n"), ";")
         self.assertEqual(comment_prefix("toml"), "# ")
         self.assertIsNone(comment_prefix("json"))
         self.assertIsNone(comment_prefix("plain"))

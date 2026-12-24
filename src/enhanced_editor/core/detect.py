@@ -16,6 +16,7 @@ EXTENSIONS: dict[str, str] = {
     ".json5": "json",
     ".toml": "toml",
     ".ini": "ini",
+    ".psc": "papyrus",
 }
 # used when sniffing finds nothing
 FALLBACK_BY_EXTENSION: dict[str, str] = {".log": "log"}
@@ -86,6 +87,11 @@ _TOML_ARRAY_TABLE = re.compile(r"^\s*\[\[[^\[\]]+\]\]\s*(?:#.*)?$")
 _KV = re.compile(r"^\s*([^=;#\s\[<][^=;]*?)\s*=(?!=)\s*(.*)$")
 _INI_INLINE_COMMENT = re.compile(r"\s;")
 _TOML_VALUE = re.compile(r"""^(?:"[^"]*"|'[^']*'|\[.*|\{.*|\"\"\"|''')\s*(?:#.*)?$""")
+# the line every Papyrus script starts with (comments may come first): ScriptName Foo extends Bar Hidden
+_PAPYRUS_HEADER = re.compile(r"^[ \t]*scriptname[ \t]+[a-z_][\w:]*"
+                             r"(?:[ \t]+extends[ \t]+[a-z_][\w:]*)?"
+                             r"(?:[ \t]+(?:hidden|conditional|native|const|debugonly|betaonly|default))*"
+                             r"[ \t]*(?:[;{].*)?\r?$", re.I | re.M)
 _NUMBERISH = re.compile(r"^[+-]?[\d.,xXa-fA-F_]+$")
 _BOS_LINE = re.compile(r"^\s*0x[0-9A-Fa-f]+~[^|]+\.es[pml]\s*\|", re.I)
 _SPID_KEYS = {"spell", "perk", "item", "shout", "levspell", "package", "outfit", "sleepoutfit", "keyword",
@@ -128,6 +134,8 @@ def sniff(text: str) -> str | None:
         return None
     if _is_json(text.lstrip("\ufeff \t\r\n"), head):
         return "json"
+    if _PAPYRUS_HEADER.search(head):
+        return "papyrus"
 
     lines = [ln for ln in head.splitlines() if ln.strip()][:SNIFF_LINES]
     total = len(lines)

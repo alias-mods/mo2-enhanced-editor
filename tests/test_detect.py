@@ -1,7 +1,7 @@
 import unittest
 
 import support  # noqa: F401  (puts src/ on the path)
-from support import (BOS, INI_IN_TXT, JSON_MCM, JSONC, MO2_LOG, PAPYRUS_LOG, README, SKYRIM_INI, SPDLOG, SPID,
+from support import (BOS, INI_IN_TXT, JSON_MCM, JSONC, MO2_LOG, PAPYRUS_LOG, PSC, README, SKYRIM_INI, SPDLOG, SPID,
                      TOML)
 
 from enhanced_editor.core.detect import Detection, detect, sniff
@@ -99,6 +99,18 @@ class SniffTest(unittest.TestCase):
         self.assertIsNone(sniff(README))
         self.assertIsNone(sniff(""))
         self.assertIsNone(sniff("\n\n  \n"))
+
+
+class PapyrusTest(unittest.TestCase):
+    def test_extension(self):
+        self.assertEqual(detect("", r"Scripts\Source\Foo.PSC"), Detection("papyrus", "extension"))
+
+    def test_content(self):
+        self.assertEqual(detect(PSC, "script.txt"), Detection("papyrus", "content"))
+        self.assertEqual(sniff(PSC.replace("\n", "\r\n")), "papyrus")
+
+    def test_talking_about_scripts_is_not_a_script(self):
+        self.assertNotEqual(sniff("Every script has a header.\nScriptName Foo goes on the first line.\n"), "papyrus")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,8 @@ INDENT_CHOICES = ("auto", "tab", "2", "4")
 DEFAULT_INDENT = "    "
 
 # what Ctrl+/ inserts, per language; None: the language has no line comments we should write
-COMMENTS: dict[str, str | None] = {"ini": ";", "spid": ";", "toml": "# ", "json": None, "log": None, "plain": None}
+COMMENTS: dict[str, str | None] = {"ini": ";", "spid": ";", "papyrus": ";", "toml": "# ", "json": None, "log": None,
+                                   "plain": None}
 
 _LEADING = re.compile(r"[ \t]*")
 
@@ -73,7 +74,7 @@ def spaces_to_next_stop(column: int, unit: str) -> str:
 
 
 def comment_prefix(language: str, text: str = "") -> str | None:
-    """`;` for INI, unless the file's own comments use `#`; `# ` for TOML; None where we should not write one."""
+    """`;` for Papyrus and INI, unless an INI file's own comments use `#`; `# ` for TOML; None where we should not write one."""
     prefix = COMMENTS.get(language)
     if language == "ini" and text:
         hashes = semis = 0

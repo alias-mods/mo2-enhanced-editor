@@ -6,7 +6,7 @@ file preview window, and the INI Editor.
 
 ## Features
 
-- Highlighting for **JSON, TOML, INI and log files**, plus a mode for **SPID / KID / BOS** distribution INIs.
+- Highlighting for **JSON, TOML, INI, Papyrus scripts (`.psc`) and log files**, plus a mode for **SPID / KID / BOS** distribution INIs.
 - **Content detection:** `.txt`, `.log` and other files are recognised by what they contain, not only by
   extension.
 - **Language selector** in the editor's top-right corner, for when detection guesses wrong. Remembered per file.
@@ -20,7 +20,7 @@ file preview window, and the INI Editor.
   | Keys | Action |
   |---|---|
   | Tab / Shift+Tab | Indent / outdent the line or the selected lines |
-  | Ctrl+/ | Comment or uncomment (`;` in INI, `#` in TOML) |
+  | Ctrl+/ | Comment or uncomment (`;` in INI and Papyrus, `#` in TOML) |
   | Ctrl+D | Duplicate the line or the selection |
   | Alt+Up / Alt+Down | Move the line or the selected lines |
   | Ctrl+Shift+K | Delete the line |
@@ -40,8 +40,8 @@ file preview window, and the INI Editor.
 - **MO2's own editors** get the same highlighting, language menu, find bar and shortcuts: the Mod Info
   dialog's Text Files and INI Files tabs, and the INI Editor (Tools → Tool Plugins → INI Editor, when its
   "use an external editor" setting is off). MO2 still does the saving there.
-- **Pick where it works**: the settings page (Editing tab) has a checkbox for the preview window and for each of
-  MO2's editors. Turned off, the preview shows plain text and MO2's editors stay as MO2 made them.
+- **Pick where it works**: the settings page has a checkbox for the preview window and for each of MO2's editors
+  (Editing tab), and one for each file type the preview window opens (Files tab). Turned off, the preview shows plain text and MO2's editors stay as MO2 made them.
 - **Edit and save** right in the preview window: **Edit** unlocks the text, with the same shortcuts, and the
   preview asks before closing if anything is unsaved.
   **Save** (Ctrl+S) writes it where it is, keeping its encoding and line endings. **Save in new mod…** puts a
@@ -65,9 +65,9 @@ It never changes a file on its own: highlighting is display-only, and files are 
 1. Download the release zip from [Releases](https://github.com/alias-mods/mo2-enhanced-editor/releases) or Nexus Mods.
 2. Extract it into your MO2 folder, so that you get `<MO2>/plugins/enhanced_editor/`.
 3. Restart MO2.
-4. On first start the plugin asks whether it may take over previews of `txt, ini, json, toml, log, cfg`
-   from MO2's built-in Preview Base plugin. Say yes and restart MO2 once. (It adds them to
-   **Settings → Plugins → Preview Base → blacklisted_extensions**, where you can undo it.)
+
+Enhanced Editor opens all its file types in the preview window from then on. To leave some to MO2's own preview,
+untick them in **Tools → Tool Plugins → Enhanced Editor settings → Files**.
 
 ## Development
 

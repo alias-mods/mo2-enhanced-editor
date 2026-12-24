@@ -12,9 +12,10 @@ import os
 import mobase
 from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QLabel, QMessageBox, QWidget
+from PyQt6.QtWidgets import QLabel, QWidget
 
 from .core.detect import Detection, detect, parse_rules
+from .core.filetypes import blacklist_with, blacklist_without, extensions_of, supported, types_off
 from .core.saving import FileTarget, is_inside, text_format
 from .core.store import ChoiceStore, data_relative, file_key
 from .core.textio import decode_bytes, read_text
@@ -32,7 +33,6 @@ from .saver import Mo2Saver
 log = logging.getLogger(__name__)
 
 NAME = "Enhanced Editor"
-EXTENSIONS = {"txt", "ini", "json", "jsonc", "json5", "toml", "log", "cfg"}
 PREVIEW_BASE = "Preview Base"
 PREVIEW_BASE_BLACKLIST = "blacklisted_extensions"  # Preview Base's own setting
 FONT_KEYS = {"font_family", "font_size"}
@@ -58,6 +58,10 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         except Exception as e:   # MO2's log keeps no traceback: put the error in the line
             log.exception(f"enhanced editor: cannot follow setting changes ({e!r}); a new font shows after a "
                           "restart")
+        try:
+            self._take_over_if_late()
+        except Exception:
+            log.exception("enhanced editor: could not check Preview Base's file types")
         self._apply_font()
         LanguageButton.settings_opener = self.open_settings
         return True
@@ -69,7 +73,7 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         return "alias"
 
     def description(self) -> str:
-        return ("Syntax highlighting for JSON, TOML, INI, SPID/KID/BOS and log files in MO2's preview window "
+        return ("Syntax highlighting for JSON, TOML, INI, SPID/KID/BOS, Papyrus and log files in MO2's preview window "
                 "and in MO2's own text editors (Mod Info dialog, INI Editor), with find (Ctrl+F), go to line (Ctrl+G) "
                 "and editing shortcuts.")
 
@@ -104,13 +108,19 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
         try:
             if plugin == NAME and key in FONT_KEYS:
                 self._apply_font()
+            elif plugin == NAME and key == "preview_types_off":
+                self._give_back(str(old or ""), str(new or ""))
         except Exception:
             log.exception("enhanced editor: setting change not applied")
 
     # ------------------------------------------------------------------ IPluginPreview
 
     def supportedExtensions(self) -> set[str]:  # noqa: N802
-        return set(EXTENSIONS)
+        # MO2 asks each time it needs a preview, so a change in the settings applies at once
+        try:
+            return supported(str(self._setting("preview_types_off") or ""))
+        except Exception:
+            return supported("")
 
     def supportsArchives(self) -> bool:  # noqa: N802
         return True
@@ -268,7 +278,7 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
     def _theme(self) -> str:
         return str(self._setting("theme") or "auto")
 
-    # ------------------------------------------------------------------ first-run offer
+    # ------------------------------------------------------------------ MO2's editors
 
     def _on_ui_ready(self, main_window) -> None:
         try:
@@ -278,37 +288,36 @@ class EnhancedEditorPlugin(mobase.IPluginPreview):
             self._hook.install()
         except Exception:
             log.exception("enhanced editor: could not hook MO2's editors")
-        try:
-            self._offer_preview_base_setup(main_window)
-        except Exception:
-            log.exception("enhanced editor: Preview Base setup offer failed")
+    # ------------------------------------------------------------------ Preview Base
 
-    def _offer_preview_base_setup(self, main_window) -> None:
-        org = self._organizer
-        if not self._setting("offer_preview_base_setup"):
-            return
-        if org.persistent(NAME, "preview_base_asked", False):
-            return
-        if not org.isPluginEnabled(PREVIEW_BASE):
-            return  # nothing competes with us
-        current = str(org.pluginSetting(PREVIEW_BASE, PREVIEW_BASE_BLACKLIST) or "")
-        have = {e.strip().lower().lstrip(".") for e in current.split(",") if e.strip()}
-        missing = sorted(EXTENSIONS - have)
-        if not missing:
-            return
-        answer = QMessageBox.question(
-            main_window, NAME,
-            "Enhanced Editor can show these files highlighted in the preview window:\n\n"
-            f"    {', '.join(missing)}\n\n"
-            "MO2's built-in Preview Base plugin also previews some of them and normally wins. "
-            "Hand them to Enhanced Editor? This adds them to Preview Base's \"blacklisted extensions\" setting "
-            "(Settings > Plugins > Preview Base), where you can undo it.\n\n"
-            "It takes effect after restarting MO2.")
-        org.setPersistent(NAME, "preview_base_asked", True)
-        if answer == QMessageBox.StandardButton.Yes:
-            merged = ",".join(sorted(have | EXTENSIONS))
-            org.setPluginSetting(PREVIEW_BASE, PREVIEW_BASE_BLACKLIST, merged)
-            log.info(f"enhanced editor: Preview Base blacklisted_extensions set to {merged}")
+    # MO2 asks its preview plugins in the order they were registered and takes the first enabled one that supports
+    # the extension. It goes through its plugins folder by name, and the Python plugins register along with
+    # plugin_python.dll, before preview_base.dll: we win without touching Preview Base.
+
+    def _blacklist(self) -> str | None:
+        """Preview Base's blacklist; None while that plugin is not registered (or not installed)."""
+        value = self._organizer.pluginSetting(PREVIEW_BASE, PREVIEW_BASE_BLACKLIST)
+        return None if value is None else str(value)
+
+    def _put_blacklist(self, old: str, new: str) -> None:
+        if new != old:
+            self._organizer.setPluginSetting(PREVIEW_BASE, PREVIEW_BASE_BLACKLIST, new)
+            log.info(f"enhanced editor: Preview Base blacklisted_extensions set to {new}")
+
+    def _take_over_if_late(self) -> None:
+        """Called from init. Preview Base is already there only where the folder is not listed by name (some file
+        systems): then it would win, so our types go on its blacklist. It reads that at MO2's next start."""
+        blacklist = self._blacklist()
+        if blacklist is not None:
+            self._put_blacklist(blacklist, blacklist_with(blacklist, self.supportedExtensions()))
+
+    def _give_back(self, old: str, new: str) -> None:
+        """Types just turned off leave Preview Base's blacklist, where 1.0 and 1.1 (or the above) put them:
+        otherwise nothing would preview them. Preview Base picks that up at MO2's next start."""
+        blacklist = self._blacklist()
+        freed = extensions_of(set(types_off(new)) - set(types_off(old)))
+        if blacklist and freed:
+            self._put_blacklist(blacklist, blacklist_without(blacklist, freed))
 
 
 class SettingsTool(mobase.IPluginTool):

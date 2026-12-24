@@ -1,9 +1,9 @@
 import unittest
 
 import support  # noqa: F401  (puts src/ on the path)
-from support import BOS, JSON_MCM, JSONC, PAPYRUS_LOG, SKYRIM_INI, SPDLOG, SPID, TOML, toks
+from support import BOS, JSON_MCM, JSONC, PAPYRUS_LOG, PSC, SKYRIM_INI, SPDLOG, SPID, TOML, toks
 
-from enhanced_editor.core.lexers import LEXERS, lex_ini, lex_json, lex_log, lex_spid, lex_text, lex_toml
+from enhanced_editor.core.lexers import LEXERS, lex_ini, lex_json, lex_log, lex_papyrus, lex_spid, lex_text, lex_toml
 from enhanced_editor.core.model import TOKENS, Span, to_utf16
 
 UESC = "\\" + "u00e9"  # the six characters backslash-u-0-0-e-9
@@ -281,9 +281,73 @@ class LogTest(unittest.TestCase):
         self.assertIn(("ERROR", "error"), toks(lex_log, "ERROR something broke")[0])
 
 
+class PapyrusTest(unittest.TestCase):
+    def words(self, line, state=0):
+        """Tokens without the punctuation."""
+        t, end = toks(lex_papyrus, line, state)
+        self.assertEqual(end, 0, line)
+        return [x for x in t if x[1] != "punctuation"]
+
+    def test_script_header(self):
+        self.assertEqual(self.words("ScriptName Foo extends ObjectReference Conditional"), [
+            ("ScriptName", "keyword"), ("Foo", "section"), ("extends", "keyword"), ("ObjectReference", "type"),
+            ("Conditional", "keyword")])
+
+    def test_case_does_not_matter(self):
+        self.assertEqual(self.words("ENDIF"), [("ENDIF", "keyword")])
+        self.assertEqual(self.words("bool b = TRUE")[-1], ("TRUE", "constant"))
+
+    def test_property(self):
+        self.assertEqual(self.words("Actor Property PlayerRef = None Auto"), [
+            ("Actor", "type"), ("Property", "keyword"), ("PlayerRef", "key"), ("None", "constant"),
+            ("Auto", "keyword")])
+        self.assertEqual(self.words("Form[] Property Items Auto")[0], ("Form", "type"))
+
+    def test_function(self):
+        self.assertEqual(self.words("Int Function Count(Actor akTarget, int n = -5) global native"), [
+            ("Int", "type"), ("Function", "keyword"), ("Count", "function"), ("Actor", "type"), ("int", "type"),
+            ("5", "number"), ("global", "keyword"), ("native", "keyword")])
+
+    def test_calls_and_casts(self):
+        self.assertEqual(self.words("(akRef as Actor).Kill()"), [
+            ("as", "keyword"), ("Actor", "type"), ("Kill", "function")])
+        self.assertEqual(self.words("x = new int[5]"), [("new", "keyword"), ("int", "type"), ("5", "number")])
+
+    def test_plain_names_stay_plain(self):
+        self.assertEqual(self.words("count = other"), [])
+        self.assertEqual(self.words("Group = other"), [])
+        self.assertEqual(self.words("x = group + struct"), [])   # Fallout 4 words, plain names in Skyrim
+
+    def test_fallout_4(self):
+        self.assertEqual(self.words("Group Settings"), [("Group", "keyword"), ("Settings", "section")])
+        self.assertEqual(self.words("EndGroup"), [("EndGroup", "keyword")])
+        self.assertEqual(self.words("If x is My:Script"), [
+            ("If", "keyword"), ("is", "keyword"), ("My:Script", "type")])
+
+    def test_strings(self):
+        self.assertEqual(self.words(r'x = "a ; { \" \n"  ; end'), [
+            (r'"a ; { \" \n"', "string"), (r'\"', "escape"), (r"\n", "escape"), ("; end", "comment")])
+
+    def test_block_comment(self):
+        t, state = toks(lex_papyrus, "x = 1 ;/ off")
+        self.assertEqual((t[-2:], state), ([(";/", "comment"), (" off", "comment")], 1))
+        self.assertEqual(toks(lex_papyrus, "EndIf ; }", 1), ([("EndIf ; }", "comment")], 1))
+        self.assertEqual(self.words("off /; EndIf", 1), [("off /;", "comment"), ("EndIf", "keyword")])
+        self.assertEqual(toks(lex_papyrus, "", 1), ([], 1))
+        self.assertEqual(self.words(";/ a /; EndIf")[-1], ("EndIf", "keyword"))
+
+    def test_doc_comment(self):
+        self.assertEqual(toks(lex_papyrus, "{ one")[1], 2)
+        self.assertEqual(toks(lex_papyrus, "If /; two", 2), ([("If /; two", "comment")], 2))
+        self.assertEqual(self.words("three }", 2), [("three }", "comment")])
+
+    def test_line_continuation(self):
+        self.assertIn(("\\", "punctuation"), toks(lex_papyrus, "x = a + \\")[0])
+
+
 class SharedTest(unittest.TestCase):
     def test_every_lexer_emits_known_tokens_in_range(self):
-        samples = [SKYRIM_INI, TOML, JSON_MCM, JSONC, SPID, BOS, PAPYRUS_LOG, SPDLOG]
+        samples = [SKYRIM_INI, TOML, JSON_MCM, JSONC, SPID, BOS, PAPYRUS_LOG, SPDLOG, PSC]
         for language in LEXERS:
             for text in samples:
                 lines = text.split("\n")
